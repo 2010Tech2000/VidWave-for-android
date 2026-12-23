@@ -1,4 +1,3 @@
-import hashlib
 import html
 import json
 import os
@@ -15,12 +14,8 @@ OUTPUT = ROOT / "_site"
 
 SITE_NAME = "VidWave for Android"
 
-REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "")
-if "/" in REPOSITORY:
-    OWNER, REPO = REPOSITORY.split("/", 1)
-else:
-    OWNER = os.environ.get("VIDWAVE_OWNER", "")
-    REPO = os.environ.get("VIDWAVE_REPO", "")
+OWNER = os.environ.get("VIDWAVE_OWNER", "")
+REPO = os.environ.get("VIDWAVE_REPO", "")
 
 GITHUB_API = (
     f"https://api.github.com/repos/{OWNER}/{REPO}/releases"
@@ -129,7 +124,7 @@ THEME_TOGGLE_SCRIPT = r"""
 
 def get_releases():
     if not GITHUB_API:
-        print("No GitHub repository configured; set GITHUB_REPOSITORY (owner/repo).")
+        print("No GitHub repository configured; set VIDWAVE_OWNER/VIDWAVE_REPO.")
         return []
 
     request = urllib.request.Request(
@@ -201,8 +196,6 @@ def page(title, content, root_path, active):
             f"GitHub releases</a></li>"
         )
 
-    home_url = "./" if root_path == "./" else root_path.rstrip("/")
-
     return rf"""<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
     "http://www.w3.org/TR/html4/loose.dtd">
 <html class="theme-dark">
@@ -211,7 +204,6 @@ def page(title, content, root_path, active):
     <meta http-equiv="Content-Type"
           content="text/html; charset=UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#3A6EA5">
     <script type="text/javascript">
     {STYLESHEET_FALLBACK_SCRIPT}
     </script>
@@ -244,11 +236,12 @@ def page(title, content, root_path, active):
 
                 <td class="sidebar" id="sidebar" width="240">
                     <div class="sidebar-card">
-                        <div class="sidebar-card-body" style="text-align: center; padding: 10px;">
-                            <img src="{root_path}assets/vidwave-icon.png" alt="VidWave"
-                                 width="64" height="64" style="image-rendering: pixelated;">
-                            <img src="{root_path}assets/vidwave-logo.png" alt="VidWave"
-                                 style="width: 100%; max-width: 190px; height: auto; margin-top: 6px;">
+                        <div class="sidebar-card-body" style="background-color: #EFEFFF;">
+                            <a href="https://vidwave.me">
+                                <img src="https://vidwave.me/u/site/logo-386f2ad07c10fa59.png"
+                                     style="width: 100%; height: auto; max-width: 200px;"
+                                     display="block" alt="VidWave logo">
+                            </a>
                         </div>
                     </div>
 
@@ -256,20 +249,10 @@ def page(title, content, root_path, active):
                         <div class="sidebar-card-title">Pages</div>
                         <div class="sidebar-card-body">
                             <ul>
-                                {link(home_url, "Home", active == "home")}
+                                {link("./" if root_path == "./" else root_path.rstrip("/"), "Home", active == "home")}
                                 {link(root_path + "readme/", "About the app (readme)", active == "readme")}
+                                {link(root_path + "releases/", "Releases", active == "releases")}
                                 {link(root_path + "downloads/", "Downloads", active == "downloads")}
-                            </ul>
-                        </div>
-                    </div>
-
-                    <div class="sidebar-card">
-                        <div class="sidebar-card-title">VidWave</div>
-                        <div class="sidebar-card-body">
-                            <ul>
-                                <li>&#9658; <a class="side-link" href="https://vidwave.me" target="_blank" rel="noopener">vidwave.me</a></li>
-                                <li>&#9658; <a class="side-link" href="{root_path}downloads/">Downloads</a></li>
-                                {github_releases_link}
                             </ul>
                         </div>
                     </div>
@@ -328,59 +311,16 @@ def build_home():
             intro_lines[0] = "#" + intro_lines[0]
     intro = convert_markdown("\n".join(intro_lines)) if intro_lines else ""
 
-    readme_note = (
-        "The README is left for the project author. Downloads are served from GitHub releases."
-        if not readme_path.is_file()
-        else ""
-    )
-
     content = rf"""
-    <div class="content-box">
-        <div style="text-align: center; margin: 4px 0 12px;">
-            <img src="assets/vidwave-logo.png" alt="VidWave"
-                 style="width: 100%; max-width: 360px; height: auto;">
-        </div>
-        <h2 style="text-align: center; border: 0; margin: 0 0 6px;">VidWave for Android</h2>
-        <p style="text-align: center; margin: 0 0 12px;">
-            An Android client for <a href="https://vidwave.me">vidwave.me</a> &mdash;
-            browse, search, watch, and manage your VidWave account from a phone.
-        </p>
-        {intro}
-        <p style="text-align: center;">
-            <a class="btn" href="readme/">Read the README</a>
-            <a class="btn" href="downloads/">Download the app</a>
-        </p>
-        <p class="muted">{readme_note}</p>
-    </div>
+    <div class="content-box markdown-body">{intro}</div>
 
     <div class="content-box">
-        <h2>What you can do</h2>
+        <h2>Explore the project</h2>
+
         <ul>
-            <li>Browse standard feeds: Most recent, Most viewed, Top rated, Trending, Most popular, and Top favorites.</li>
-            <li>Search for videos and open the player.</li>
-            <li>Browse channels, add channels, and view subscriptions.</li>
-            <li>Keep favorites, history, uploads, and playlists.</li>
-            <li>Sign in with your VidWave username and app password to use account features.</li>
-            <li>Toggle a signature, clear the thumbnail cache, and subscribe to the creator from Settings.</li>
-        </ul>
-    </div>
-
-    <div class="content-box">
-        <h2>About the app</h2>
-        <p>
-            VidWave for Android is an older Android client (version 0.4.0) built for
-            devices running Android 1.5 and newer. It uses the VidWave GData API and
-            is designed for the classic VidWave experience. The app is published as
-            GitHub releases; see the Downloads page.
-        </p>
-    </div>
-
-    <div class="content-box">
-        <h2>Explore</h2>
-        <ul>
-            <li><a href="readme/">About the app (readme)</a></li>
-            <li><a href="downloads/">Download VidWave</a></li>
-            <li><a href="https://vidwave.me" target="_blank" rel="noopener">vidwave.me</a></li>
+            <li><a href="readme/">Read about the application</a></li>
+            <li><a href="releases/">View release notes</a></li>
+            <li><a href="downloads/">Download the application</a></li>
         </ul>
     </div>
     """
@@ -395,27 +335,10 @@ def build_readme():
         content = f'<div class="content-box markdown-body">{content}</div>'
     else:
         content = """
-        <div class="content-box">
-            <h2>README coming soon</h2>
+        <div class="content-box markdown-body">
+            <h1>VidWave for Android</h1>
             <p>
-                The README for VidWave for Android is intentionally left for the
-                project author. Add a <code>README.md</code> at the root of the
-                project and run <code>python website/build.py</code> to generate
-                this page from it.
-            </p>
-        </div>
-
-        <div class="content-box">
-            <h2>About VidWave for Android</h2>
-            <p>
-                VidWave is an Android client for <a href="https://vidwave.me">vidwave.me</a>.
-                It browses feeds and search results, opens videos, and lets you manage
-                channels, favorites, history, playlists, uploads, and subscriptions
-                when you sign in.
-            </p>
-            <p>
-                The app is built for older Android versions (minimum SDK 3 /
-                Android 1.5, target SDK 10) and uses the VidWave GData API.
+                no readme available.
             </p>
         </div>
         """
@@ -490,9 +413,7 @@ def build_downloads(releases):
 
     if not releases:
         content += (
-            "<p>No releases found on GitHub. Configure the repository with "
-            "<code>GITHUB_REPOSITORY</code> (owner/repo) and attach APK files to a "
-            "release.</p>"
+            "<p>No releases found on GitHub.</p>"
         )
     else:
         found_assets = False
@@ -519,14 +440,7 @@ def build_downloads(releases):
         if not found_assets:
             content += "<p>No downloadable release files yet.</p>"
 
-    content += (
-        "</div>"
-        '<div class="content-box">'
-        "<h2>Official site</h2>"
-        "<p>For the live VidWave service, visit "
-        '<a href="https://vidwave.me">vidwave.me</a>.</p>'
-        "</div>"
-    )
+    content += "</div>"
     write_page("downloads", "Downloads", content, "downloads")
 
 
