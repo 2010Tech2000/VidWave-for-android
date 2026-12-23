@@ -1,0 +1,1 @@
+A VidWave client for android 2 using the now public API. Project yet not finished, available as demo.

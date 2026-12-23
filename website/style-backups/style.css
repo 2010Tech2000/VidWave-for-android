@@ -1,0 +1,1081 @@
+* {
+    -webkit-box-sizing: border-box;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+@keyframes floatClouds {
+    0% {
+        background-position: center bottom, center top;
+    }
+    50% {
+        background-position: center bottom, calc(50% + 50px) top;
+    }
+    100% {
+        background-position: center bottom, center top;
+    }
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    min-height: 100vh;
+    background-color: #3A6EA5;
+    background-image: url('assets/pictures/Bliss2.png'), url('assets/pictures/Clouds.png');
+    background-repeat: no-repeat, no-repeat;
+    background-position: center bottom, center top;
+    background-size: 100% auto, 108% auto;
+    font-family: Tahoma, Verdana, Arial, sans-serif;
+    font-size: 13px;
+    color: #000000;
+    padding: 10px;
+    border: 0;
+
+    /* Applied animation */
+    animation: floatClouds 10s ease-in-out infinite;
+}
+
+@media screen and (max-width: 1200px) {
+    body {
+        background-image: url('assets/pictures/Bliss2.png');
+        background-position: center bottom;
+        background-size: 100% auto;
+        animation: none;
+    }
+}
+
+/* Outer Window Box */
+.window {
+    max-width: 1100px;
+    margin: 0 auto;
+    background-color: #ECE9D8;
+    border: 0;
+    -webkit-border-top-left-radius: 8px;
+    -webkit-border-top-right-radius: 8px;
+    -moz-border-radius-topleft: 8px;
+    -moz-border-radius-topright: 8px;
+    -moz-border-top-left-radius: 8px;
+    -moz-border-top-right-radius: 8px;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    box-shadow: inset -1px -1px #00138C, inset 1px 1px #0831D9,
+        inset -2px -2px #001EA0, inset 2px 2px #166AEE,
+        inset -3px -3px #003BDA, inset 3px 3px #0855DD,
+        4px 4px 15px rgba(0, 0, 0, 0.4);
+    overflow: hidden;
+}
+
+/* Top Header Bar */
+.window-header {
+    font-family: "Trebuchet MS", Tahoma, Verdana, Arial, sans-serif;
+    background-color: #0050EE;
+    background: -webkit-linear-gradient(top, #0997FF 0%, #0053EE 8%, #0050EE 40%, #0066FF 88%, #003DD7 100%);
+    background: linear-gradient(to bottom, #0997FF 0%, #0053EE 8%, #0050EE 40%, #0066FF 88%, #003DD7 100%);
+    color: #FFFFFF;
+    padding: 3px 5px 3px 3px;
+    font-weight: bold;
+    font-size: 13px;
+    line-height: 24px;
+    text-shadow: 1px 1px #0F1089;
+    min-height: 29px;
+    height: auto;
+    border-top: 1px solid #0831D9;
+    border-left: 1px solid #0831D9;
+    border-right: 1px solid #001EA0;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 7px;
+    overflow: hidden;
+    zoom: 1;
+}
+
+.window-header span {
+    float: left;
+    display: inline-block;
+    max-width: 75%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 24px;
+}
+
+.window-header-actions {
+    float: right;
+    min-height: 21px;
+    height: auto;
+    line-height: 21px;
+    padding-top: 1px;
+    white-space: nowrap;
+}
+
+.window-nav-button,
+.jump-btn {
+    display: inline-block;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.window-nav-button {
+    width: 21px;
+    height: 21px;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+}
+
+.window-nav-button img {
+    display: block;
+    width: 21px;
+    height: 21px;
+}
+
+/* Integrated Header Jump Button (Mobile Only) */
+.jump-btn {
+    float: none;
+    background: linear-gradient(to bottom, #FFFFFF 0%, #ECEBE5 86%, #D8D0C4 100%);
+    color: #000000;
+    text-shadow: none;
+    box-shadow: none;
+    padding: 0 8px;
+    text-decoration: none;
+    font-weight: bold;
+    font-size: 11px;
+    border: 1px solid #FFFFFF !important;
+    -webkit-border-radius: 3px;
+    -moz-border-radius: 3px;
+    border-radius: 3px;
+    line-height: 20px;
+    height: 21px;
+    margin-left: 4px;
+}
+
+.jump-btn:hover,
+.jump-btn:focus,
+.jump-btn:active {
+    background-color: #FFFFFF;
+    background-image: none;
+    color: #000000;
+}
+
+/* Hides the jump button on PC/long-screen devices */
+@media screen and (min-width: 600px), screen and (min-height: 800px) {
+    .jump-btn {
+        display: none !important;
+    }
+}
+
+/* Main Container Layout
+   Use a real HTML table so the two-column layout is reliable in old IE.
+*/
+.container {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 15px;
+}
+
+/* Right Sidebar (Task Pane) */
+.sidebar {
+    width: 240px;
+    vertical-align: top;
+    position: relative;
+    background-color: #6375D6;
+    padding: 15px;
+    -webkit-border-radius: 6px;
+    -moz-border-radius: 6px;
+    border-radius: 6px;
+}
+
+/* Main Content Area */
+.main-content {
+    vertical-align: top;
+    background-color: #FFFFFF;
+    padding: 15px;
+    border: 1px solid #919B9C;
+    -webkit-border-radius: 6px;
+    -moz-border-radius: 6px;
+    border-radius: 6px;
+    line-height: 18px
+}
+
+.main-scroll {
+    max-height: 600px;   /* fallback for very old browsers */
+    max-height: 84vh;    /* 80% of the window height */
+    min-height: 84vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 6px;  /* keeps the scrollbar off your content */
+}
+
+/* Sidebar Card */
+.sidebar-card {
+    background-color: #D6DFF7;
+    border: 1px solid #215DC6;
+    margin-bottom: 12px;
+    -webkit-border-radius: 4px;
+    -moz-border-radius: 4px;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.sidebar-card-title {
+    background-color: #215DC6;
+    background: -webkit-linear-gradient(left, #215DC6, #6375D6);
+    background: linear-gradient(to right, #215DC6, #6375D6);
+    color: #FFFFFF;
+    font-weight: bold;
+    padding: 6px 10px;
+}
+
+.sidebar-card-body {
+    padding: 10px;
+}
+
+.sidebar-card-body ul {
+    list-style: none;
+}
+
+.sidebar-card-body li {
+    margin-bottom: 8px;
+}
+
+/* Links */
+a {
+    color: #0000FF;
+    text-decoration: underline;
+}
+
+a:hover,
+a:focus,
+a:active {
+    color: #FF0000;
+}
+
+/* Keep the theme selector and its option list aligned with the card width. */
+#theme-select {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+#theme-select option {
+    width: 100%;
+    max-width: 100%;
+}
+
+/* Main Content Section Box */
+.content-box {
+    background-color: #F8F9FA;
+    border: 1px solid #D6DFF7;
+    padding: 12px;
+    margin-bottom: 15px;
+    -webkit-border-radius: 4px;
+    -moz-border-radius: 4px;
+    border-radius: 4px;
+}
+
+.sidebar-card {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.content-box {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.content-box h2 {
+    font-size: 14px;
+    color: #003399;
+    margin-bottom: 8px;
+    border-bottom: 1px solid #D6DFF7;
+    padding-bottom: 4px;
+}
+
+.content-box ul {
+    padding-left: 20px;
+    margin-top: 5px;
+    margin-bottom: 5px;
+}
+
+.content-box li {
+    margin-bottom: 4px;
+}
+
+/* Retro Style Button */
+.btn {
+    display: inline-block;
+    background: -webkit-linear-gradient(top, #FFFFFF 0%, #ECEBE5 86%, #D8D0C4 100%);
+    background: linear-gradient(to bottom, #FFFFFF 0%, #ECEBE5 86%, #D8D0C4 100%);
+    color: #000000;
+    padding: 5px 14px;
+    text-decoration: none;
+    font-weight: bold;
+    border: 1px solid #003C74;
+    -webkit-border-radius: 3px;
+    -moz-border-radius: 3px;
+    border-radius: 3px;
+    box-shadow: none;
+    margin: 2px;
+}
+
+.btn:hover,
+.btn:focus,
+.btn:active {
+    color: #000000;
+}
+
+.btn:active {
+    background: -webkit-linear-gradient(top, #CDCAC3 0%, #E3E3DB 8%, #E5E5DE 94%, #F2F2F1 100%);
+    background: linear-gradient(to bottom, #CDCAC3 0%, #E3E3DB 8%, #E5E5DE 94%, #F2F2F1 100%);
+}
+
+.btn:hover {
+    box-shadow: inset -1px 1px #FFF0CF, inset 1px 2px #FDD889,
+        inset -2px 2px #FBC761, inset 2px -2px #E5A01A;
+}
+
+.btn:focus {
+    box-shadow: inset -1px 1px #CEE7FF, inset 1px 2px #98B8EA,
+        inset -2px 2px #BCD4F6, inset 1px -1px #89ADE4, inset 2px -2px #89ADE4;
+}
+
+/* Compact Inline Version .btn */
+.btn-inline {
+    display: inline-block;
+    vertical-align: middle;
+    background: -webkit-linear-gradient(top, #FFFFFF 0%, #ECEBE5 86%, #D8D0C4 100%);
+    background: linear-gradient(to bottom, #FFFFFF 0%, #ECEBE5 86%, #D8D0C4 100%);
+    color: #000000 !important;
+    padding: 1px 6px;
+    margin: -5px 2px 0 2px; /* Negative top margin prevents pushing line spacing apart */
+    text-decoration: none !important;
+    font-weight: bold;
+    line-height: 1;
+    border: 1px solid #003C74;
+    -webkit-border-radius: 3px;
+    -moz-border-radius: 3px;
+    border-radius: 3px;
+    box-sizing: border-box;
+}
+
+.btn-inline:hover,
+.btn-inline:focus,
+.btn-inline:active {
+    color: #000000 !important;
+}
+
+.btn-inline:active {
+    background: linear-gradient(to bottom, #CDCAC3 0%, #E3E3DB 8%, #E5E5DE 94%, #F2F2F1 100%);
+}
+
+.btn-inline:hover {
+    box-shadow: inset -1px 1px #FFF0CF, inset 1px 2px #FDD889,
+        inset -2px 2px #FBC761, inset 2px -2px #E5A01A;
+}
+
+.btn-inline:focus {
+    box-shadow: inset -1px 1px #CEE7FF, inset 1px 2px #98B8EA,
+        inset -2px 2px #BCD4F6, inset 1px -1px #89ADE4, inset 2px -2px #89ADE4;
+}
+
+/* Footer */
+.window-footer {
+    padding: 4px 4px;
+    background-color: #ECE9D8;
+    border-top: 1px solid #D6DFF7;
+    font-size: 11px;
+}
+
+/* Mobile Rules */
+@media screen and (max-width: 800px) {
+    body {
+        padding: 1vw;
+    }
+
+    .container {
+        display: block;
+        width: auto;
+        margin: 0;
+        border-spacing: 0;
+    }
+
+    /* Only stack the two outer layout cells. Do not affect tables inside them. */
+    .container > tbody,
+    .container > tbody > tr,
+    .container > tbody > tr > td {
+        display: block;
+        width: auto;
+    }
+
+    .hide-on-mobile {
+        display: none !important;
+    }
+
+    .main-content,
+    .sidebar {
+        position: relative;
+        padding: 2vw;
+        margin: 2vw;
+    }
+
+    .main-content {
+        margin-bottom: 2vw;
+    }
+}
+
+@-webkit-keyframes splashPulse {
+    0% {
+        -webkit-transform: rotate(-18deg) scale(1);
+    }
+    100% {
+        -webkit-transform: rotate(-18deg) scale(1.12);
+    }
+}
+
+@keyframes splashPulse {
+    0% {
+        transform: rotate(-18deg) scale(1);
+    }
+    100% {
+        transform: rotate(-18deg) scale(1.12);
+    }
+}
+
+.splash-text {
+    display: inline-block;
+    color: #F5EE00;
+    text-shadow: 1px 1px 0px #000000, 1px 1px 2px rgba(0, 0, 0, 0.7);
+    font-weight: bold;
+    font-size: 14px;
+    text-decoration: none;
+    -webkit-animation: splashPulse 0.4s infinite alternate ease-in-out;
+    animation: splashPulse 0.4s infinite alternate ease-in-out;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    user-select: none;
+}
+
+a.splash-text,
+a.splash-text:visited,
+a.splash-text:hover,
+a.splash-text:active,
+a.splash-text:focus {
+    color: #F5EE00 !important;
+}
+
+/* ==========================================
+   FILE EXPLORER LAYOUT
+   ========================================== */
+
+.explorer {
+    background-color: #FFFFFF;
+    min-height: 450px;
+}
+
+.address-bar {
+    background-color: #ECE9D8;
+    border-bottom: 1px solid #919B9C;
+    padding: 6px 8px;
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+.address-bar label {
+    font-weight: bold;
+    color: #444444;
+    vertical-align: middle;
+    margin-left: 4px;
+    margin-right: 4px;
+}
+
+.address-input {
+    display: inline-block;
+    vertical-align: middle;
+    background-color: #FFFFFF;
+    border: 1px solid #7F9DB9;
+    padding: 3px 6px;
+    font-family: Tahoma, sans-serif;
+    font-size: 12px;
+    color: #000000;
+    width: 60%;
+}
+
+.nav-btn {
+    display: inline-block;
+    vertical-align: middle;
+    background: -webkit-linear-gradient(top, #FFFFFF 0%, #ECEBE5 86%, #D8D0C4 100%);
+    background: linear-gradient(to bottom, #FFFFFF 0%, #ECEBE5 86%, #D8D0C4 100%);
+    border: 1px solid #003C74;
+    -webkit-border-radius: 3px;
+    -moz-border-radius: 3px;
+    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-weight: bold;
+    cursor: pointer;
+    text-decoration: none;
+    color: #000000;
+}
+
+.nav-btn img {
+    width: 16px;
+    height: 16px;
+    vertical-align: middle;
+}
+
+.nav-btn:hover,
+.nav-btn:focus,
+.nav-btn:active {
+    background-color: #FFFFFF;
+    background-image: none;
+    color: #000000;
+}
+
+.nav-btn:hover {
+    box-shadow: inset -1px 1px #FFF0CF, inset 1px 2px #FDD889,
+        inset -2px 2px #FBC761, inset 2px -2px #E5A01A;
+}
+
+.nav-btn:focus {
+    box-shadow: inset -1px 1px #CEE7FF, inset 1px 2px #98B8EA,
+        inset -2px 2px #BCD4F6, inset 1px -1px #89ADE4, inset 2px -2px #89ADE4;
+}
+
+.nav-btn:disabled {
+    cursor: default;
+}
+
+.folder-grid {
+    padding: 15px;
+    overflow: hidden;
+    zoom: 1;
+}
+
+.folder-item {
+    width: 100px;
+    text-align: center;
+    text-decoration: none;
+    color: #000000;
+    padding: 8px 4px;
+    border: 1px solid transparent;
+    -webkit-border-radius: 4px;
+    -moz-border-radius: 4px;
+    border-radius: 4px;
+    cursor: pointer;
+    background: none;
+    display: block;
+    float: left;
+    margin: 8px;
+}
+
+.folder-item:hover,
+.folder-item:focus,
+.folder-item:active {
+    background-color: #E0E0E0;
+    color: #000000;
+    border: 1px solid #B0B0B0;
+}
+
+.folder-item img {
+    width: 48px;
+    height: 48px;
+    display: block;
+    margin: 0 auto 6px auto;
+}
+
+.folder-item span {
+    font-size: 12px;
+    display: block;
+    word-wrap: break-word;
+    color: #000000;
+}
+
+.file-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.file-table tr {
+    border-bottom: 1px solid #E3E5DA;
+}
+
+.file-table tr.even {
+    background-color: #F8F9FA;
+}
+
+.file-table td {
+    padding: 8px 10px;
+    vertical-align: middle;
+}
+
+/* Avoid :last-child for IE8-era compatibility. */
+.file-table .file-action {
+    width: 94px;
+    padding-left: 4px;
+    padding-right: 4px;
+    white-space: nowrap;
+}
+
+.file-action .btn {
+    float: right;
+}
+
+/* Keep download controls consistently aligned to the right. */
+.file-action {
+    text-align: right;
+}
+
+/* Downloads explorer: folders and files share the same list. */
+.file-name {
+    vertical-align: middle;
+    white-space: normal;
+    word-wrap: break-word;
+    line-height: 24px;
+}
+
+.file-icon {
+    width: 24px;
+    height: 24px;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 8px;
+}
+
+/* ==========================================
+   MEDIA GALLERY
+   Percentage/float layout for broad old-browser compatibility.
+   ========================================== */
+
+.media-grid {
+    padding: 10px;
+    overflow: hidden;
+    zoom: 1;
+}
+
+.media-card {
+    display: block;
+    float: left;
+    width: 31.333%;
+    margin: 1%;
+    padding: 4px;
+    background-color: #F8F9FA;
+    border: 1px solid #D6DFF7;
+    color: #000000;
+    text-decoration: none;
+    -webkit-border-radius: 4px;
+    -moz-border-radius: 4px;
+    border-radius: 4px;
+    overflow: hidden;
+    text-align: center;
+    zoom: 1;
+    -webkit-box-sizing: border-box;
+    -moz-box-sizing: border-box;
+    box-sizing: border-box;
+}
+
+.media-card:hover,
+.media-card:focus,
+.media-card:active {
+    background-color: #FFFFFF;
+    border: 1px solid #7F9DB9;
+    color: #000000;
+}
+
+.media-preview {
+    width: 100%;
+    height: 150px;
+    margin: 0 auto 8px auto;
+    background-color: #EDEEF2;
+    border: 1px solid #C5C8D0;
+    text-align: center;
+    overflow: hidden;
+    line-height: 148px;
+}
+
+.media-preview img {
+    max-width: 100%;
+    max-height: 148px;
+    width: auto;
+    height: auto;
+    border: 0;
+    vertical-align: middle;
+}
+
+/* Keep folder icons centered and fully visible rather than using a fixed offset. */
+.media-folder-preview img {
+    width: 48px;
+    height: 48px;
+    max-width: none;
+    max-height: none;
+    vertical-align: middle;
+}
+
+.media-name {
+    display: block;
+    font-size: 12px;
+    font-weight: bold;
+    line-height: 16px;
+    word-wrap: break-word;
+    color: #000000;
+    min-height: 16px;
+}
+
+/* 2 cards per row on phone-sized screens. */
+@media screen and (max-width: 649px) {
+    .media-card {
+        width: 46%;
+        margin: 2%;
+    }
+
+    .media-preview {
+        height: 120px;
+        line-height: 118px;
+    }
+
+    .media-preview img {
+        max-height: 118px;
+    }
+}
+
+/* 1 card per row on very narrow screens. */
+@media screen and (max-width: 359px) {
+    .media-card {
+        width: 98%;
+        margin: 2%;
+    }
+
+    .media-preview {
+        height: 135px;
+        line-height: 133px;
+    }
+
+    .media-preview img {
+        max-height: 133px;
+    }
+}
+
+/* Downloads page free-download badge. */
+.freedownloads-badge {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+}
+
+/* ==========================================
+   STORY CARDS
+   Reusable card layout and expandable text.
+   ========================================== */
+.card-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+.card-text-td {
+    vertical-align: top;
+    padding-right: 15px;
+    line-height: 18px;
+}
+
+.card-img-td {
+    width: 25%;
+    vertical-align: top;
+}
+
+.card-img-td .media-preview {
+    display: table;
+    border-collapse: separate;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    margin: 0 auto 10px auto;
+    padding: 4px;
+    overflow: visible;
+    line-height: 0;
+    background-color: #EDEEF2;
+    border: 1px solid #C5C8D0;
+    -webkit-border-radius: 3px;
+    -moz-border-radius: 3px;
+    border-radius: 3px;
+}
+
+.card-img-td .media-preview img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 240px;
+    border: 0;
+    margin: 0 auto;
+}
+
+.content-box[data-expandable="true"] {
+    position: relative;
+}
+
+.card-toggle-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.card-toggle-btn img {
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    display: block;
+    width: 22px;
+    height: 22px;
+    background: transparent;
+    opacity: 0;
+    -webkit-transition: opacity 0.25s ease;
+    -moz-transition: opacity 0.25s ease;
+    -o-transition: opacity 0.25s ease;
+    transition: opacity 0.25s ease;
+}
+
+.card-toggle-btn .toggle-plus { opacity: 1; }
+.card-toggle-btn .toggle-minus { opacity: 0; }
+.card-toggle-btn.is-expanded .toggle-plus { opacity: 0; }
+.card-toggle-btn.is-expanded .toggle-minus { opacity: 1; }
+
+.card-toggle-btn .toggle-icon {
+    display: block;
+    font-size: 22px;
+    font-weight: bold;
+    line-height: 24px;
+    text-align: center;
+}
+
+@-webkit-keyframes spinDecelerate {
+    0% { -webkit-transform: rotate(0deg); }
+    100% { -webkit-transform: rotate(720deg); }
+}
+@-moz-keyframes spinDecelerate {
+    0% { -moz-transform: rotate(0deg); }
+    100% { -moz-transform: rotate(720deg); }
+}
+@keyframes spinDecelerate {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(720deg); }
+}
+
+.card-toggle-btn.spinning {
+    -webkit-animation: spinDecelerate 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) forwards;
+    -moz-animation: spinDecelerate 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) forwards;
+    animation: spinDecelerate 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) forwards;
+}
+
+/* 6-line collapsed preview; the text transition itself remains 0.4 seconds. */
+.content-box[data-expandable="true"] .card-text-td {
+    display: block;
+    max-height: 108px;
+    overflow: hidden;
+    -webkit-transition: max-height 0.8s ease-in-out;
+    -moz-transition: max-height 0.8s ease-in-out;
+    -o-transition: max-height 0.8s ease-in-out;
+    transition: max-height 0.8s ease-in-out;
+}
+
+.content-box[data-expandable="true"] .card-img-td .media-preview {
+    opacity: 0;
+    -webkit-transition: opacity 0.3s ease;
+    -moz-transition: opacity 0.3s ease;
+    -o-transition: opacity 0.3s ease;
+    transition: opacity 0.3s ease;
+}
+
+.content-box[data-expandable="true"] .card-img-td .media-preview:first-child {
+    display: table;
+    opacity: 1;
+}
+
+.content-box[data-expandable="true"]:not(.is-expanded) .card-img-td .media-preview:nth-child(n+2),
+.content-box[data-expandable="true"].is-expanded:not(.images-visible) .card-img-td .media-preview:nth-child(n+2) {
+    display: none;
+}
+
+.content-box[data-expandable="true"].is-expanded.images-visible .card-img-td .media-preview:nth-child(n+2) {
+    display: table;
+    opacity: 0;
+}
+
+.content-box[data-expandable="true"].is-expanded.images-faded-in .card-img-td .media-preview:nth-child(n+2) {
+    opacity: 1;
+}
+
+.content-box[data-expandable="true"].is-expanded .card-text-td {
+    max-height: 100000px;
+}
+
+@media screen and (max-width: 800px) {
+    .card-table,
+    .card-table > tbody,
+    .card-table > tbody > tr,
+    .card-table > tbody > tr > td {
+        display: block !important;
+        width: 100% !important;
+        padding-right: 0 !important;
+    }
+
+    .card-img-td {
+        margin-top: 12px;
+    }
+}
+
+/* ==========================================
+   INLINE STORY IMAGES  ("story rows")
+   An image floats beside the paragraph(s) it belongs to, its top level with the start of the text.
+   Written inside the paragraph:
+       <p>text <span class="inline-media"><img src="..." alt="" style="height:180px"></span> text</p>
+   advanced-cards.js turns that into:
+       <div class="story-row">  <div class="story-row-media">...</div>  <div class="story-row-text">...</div>  </div>
+   (story-row-left = image on the left). Plain floats, so it also works on old browsers.
+   ========================================== */
+
+/* The row must stay a plain block (no table, no overflow): then the text after the row flows up
+   beside the image instead of waiting below it, so a tall image never leaves a gap in the text. */
+.story-row {
+    display: block;
+    margin: 0;
+}
+
+.story-row-text {
+    display: block;
+}
+
+/* clear: an image never sits beside the previous image, it goes below it */
+.story-row-media {
+    float: right;
+    clear: right;
+    margin: 2px 0 6px 14px;
+}
+
+.story-row-left .story-row-media {
+    float: left;
+    clear: left;
+    margin: 2px 14px 6px 0;
+}
+
+/* A list split around an image keeps looking like one list (no list margins where the pieces meet). */
+.content-box ul.list-joined-top,
+.content-box ol.list-joined-top {
+    margin-top: 0;
+}
+
+.content-box ul.list-joined-bottom,
+.content-box ol.list-joined-bottom {
+    margin-bottom: 0;
+}
+
+/* The card always grows to fit a floated image at its very end (zoom does the same in IE6/7). */
+.content-box {
+    zoom: 1;
+}
+
+.content-box:after {
+    content: "";
+    display: block;
+    clear: both;
+}
+
+.inline-media {
+    display: table;
+    margin: 0 0 8px 0;
+    padding: 4px;
+    line-height: 0;
+    background-color: #EDEEF2;
+    border: 1px solid #C5C8D0;
+    -webkit-border-radius: 3px;
+    -moz-border-radius: 3px;
+    border-radius: 3px;
+    -webkit-transition: opacity 0.3s ease;
+    -moz-transition: opacity 0.3s ease;
+    -o-transition: opacity 0.3s ease;
+    transition: opacity 0.3s ease;
+}
+
+.story-row-media .inline-media:last-child {
+    margin-bottom: 0;
+}
+
+/* Default height is 200px. Change it per image with style="height:XXXpx" on the <img>. */
+.inline-media img {
+    display: block;
+    width: auto;
+    height: 200px;
+    border: 0;
+    margin: 0;
+}
+
+/* Fade-in. Only active once advanced-cards.js has set html.media-js, so the images can
+   never stay hidden if the script does not run. */
+.media-js .inline-media {
+    opacity: 0;
+}
+
+.media-js .inline-media.media-placed {
+    opacity: 1;
+}
+
+/* Images that start below the 6-line collapsed preview wait for the card to expand,
+   then fade in once the text has finished opening (same 0.8s as the text transition). */
+.media-js .inline-media.media-placed.media-late {
+    opacity: 0;
+}
+
+.media-js .content-box.is-expanded .inline-media.media-placed.media-late {
+    opacity: 1;
+    -webkit-transition-delay: 0.85s;
+    -moz-transition-delay: 0.85s;
+    -o-transition-delay: 0.85s;
+    transition-delay: 0.85s;
+}
+
+/* Narrow screens: the image goes under its text, in a container as wide as the card, and
+   keeps the size it has on a big screen. (A table-footer-group is always drawn last, which
+   puts the image below the text even for left-hand rows.) */
+@media screen and (max-width: 600px) {
+    .story-row {
+        display: table;
+        width: 100%;
+    }
+
+    .story-row-text {
+        display: table-row-group;
+    }
+
+    .story-row-media,
+    .story-row-left .story-row-media {
+        display: table-footer-group;
+        float: none;
+        clear: none;
+        width: auto;
+        margin: 0;
+    }
+
+    .inline-media {
+        display: block;
+        margin: 8px 0 12px 0;
+        text-align: center;
+    }
+
+    .story-row-media .inline-media:last-child {
+        margin-bottom: 12px;
+    }
+
+    .inline-media img {
+        display: inline-block;
+        vertical-align: top;
+    }
+}

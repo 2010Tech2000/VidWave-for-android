@@ -1,0 +1,573 @@
+package me.vidwave.app;
+
+import android.app.Activity;
+import android.media.MediaPlayer;
+import android.net.Uri;
+import android.os.Handler;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ProgressBar;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.VideoView;
+
+/**
+ * Shared video player logic. It drives the controls in res/layout/player_ui.xml
+ * and works inline (inside the watch page) and full screen.
+ */
+public class PlayerController {
+    public static final int MODE_INLINE = 0;
+    public static final int MODE_FULLSCREEN = 1;
+    private static final int TICK = 250;
+    private static final int HIDE_DELAY = 3500;
+    private static final int SEEK_HOLD = 1300;
+
+    public interface Listener {
+        void onFullscreenClick(int position, boolean playing);
+
+        void onExitClick(int position, boolean playing);
+    }
+
+    private final Activity activity;
+    private final int mode;
+    private final View root;
+    private final VideoView vv;
+    private final ProgressBar buffer;
+    private final View top;
+    private final View bottom;
+    private final View center;
+    private final View errorBox;
+    private final ImageButton playBtn;
+    private final ImageButton fullBtn;
+    private final ImageButton backBtn;
+    private final SeekBar seek;
+    private final TextView posView;
+    private final TextView durView;
+    private final TextView titleView;
+    private final TextView errorText;
+    private Listener listener;
+
+    private String url;
+    private int startPos;
+    private boolean autoPlayOnPrepare = true;
+    private boolean started;
+    private boolean prepared;
+    private boolean wantPlaying;
+    private boolean userPaused;
+    private boolean completed;
+    private boolean seeking;
+    private boolean destroyed;
+    private boolean controlsVisible = true;
+    private boolean wasPlaying;
+    private int pausedSeek = -1;
+    private int pendingSeek = -1;
+    private long seekHoldUntil;
+    private int videoW;
+    private int videoH;
+
+    private final Handler handler = new Handler();
+
+    private final Runnable ticker = new Runnable() {
+        public void run() {
+            if (destroyed) return;
+            updateProgress();
+            if (prepared) handler.postDelayed(this, TICK);
+        }
+    };
+
+    private final Runnable hider = new Runnable() {
+        public void run() {
+            if (!destroyed && prepared && wantPlaying && !seeking) setControlsVisible(false);
+        }
+    };
+
+    public PlayerController(Activity activity, View root, int mode) {
+        this.activity = activity;
+        this.root = root;
+        this.mode = mode;
+        vv = (VideoView) root.findViewById(R.id.playerVideo);
+        buffer = (ProgressBar) root.findViewById(R.id.playerBuffer);
+        top = root.findViewById(R.id.playerTop);
+        bottom = root.findViewById(R.id.playerBottom);
+        center = root.findViewById(R.id.playerCenter);
+        errorBox = root.findViewById(R.id.playerError);
+        playBtn = (ImageButton) root.findViewById(R.id.playerPlay);
+        fullBtn = (ImageButton) root.findViewById(R.id.playerFull);
+        backBtn = (ImageButton) root.findViewById(R.id.playerBack);
+        seek = (SeekBar) root.findViewById(R.id.playerSeek);
+        posView = (TextView) root.findViewById(R.id.playerPos);
+        durView = (TextView) root.findViewById(R.id.playerDur);
+        titleView = (TextView) root.findViewById(R.id.playerTitle);
+        errorText = (TextView) root.findViewById(R.id.playerErrorText);
+        Button retryButton = (Button) root.findViewById(R.id.playerRetry);
+
+        fullBtn.setImageResource(mode == MODE_FULLSCREEN
+                ? R.drawable.ic_minimize : R.drawable.ic_fullscreen);
+        if (mode == MODE_INLINE) {
+            top.setVisibility(View.GONE);
+        }
+
+        root.findViewById(R.id.playerTap).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                onScreenTap();
+            }
+        });
+        backBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (listener != null) listener.onExitClick(getPosition(), isPlaying());
+            }
+        });
+        fullBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (listener == null) return;
+                if (PlayerController.this.mode == MODE_FULLSCREEN) listener.onExitClick(getPosition(), isPlaying());
+                else listener.onFullscreenClick(getPosition(), isPlaying());
+            }
+        });
+        playBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                togglePlay();
+            }
+        });
+        retryButton.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                retry();
+            }
+        });
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (fromUser && prepared) {
+                    int dur = vv.getDuration();
+                    if (dur > 0) posView.setText(formatTime((long) progress * dur / 1000));
+                }
+            }
+
+            public void onStartTrackingTouch(SeekBar sb) {
+                seeking = true;
+                handler.removeCallbacks(hider);
+            }
+
+            public void onStopTrackingTouch(SeekBar sb) {
+                seeking = false;
+                if (prepared) {
+                    int dur = vv.getDuration();
+                    if (dur > 0) {
+                        int target = (int) ((long) sb.getProgress() * dur / 1000);
+                        doSeek(target);
+                        posView.setText(formatTime(target));
+                    }
+                    updatePlayIcon();
+                    scheduleHide();
+                }
+            }
+        });
+
+        vv.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+            public void onPrepared(MediaPlayer mp) {
+                onVideoPrepared(mp);
+            }
+        });
+        vv.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+            public void onCompletion(MediaPlayer mp) {
+                onVideoCompleted();
+            }
+        });
+        vv.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+            public boolean onError(MediaPlayer mp, int what, int extra) {
+                onVideoError();
+                return true;
+            }
+        });
+    }
+
+    public void setListener(Listener l) {
+        listener = l;
+    }
+
+    public void setTitle(String title) {
+        if (title != null && title.length() > 0) {
+            titleView.setText(title);
+            titleView.setVisibility(View.VISIBLE);
+        } else {
+            titleView.setVisibility(View.GONE);
+        }
+    }
+
+    public boolean isStarted() {
+        return started;
+    }
+
+    public boolean isPrepared() {
+        return prepared;
+    }
+
+    public boolean isPlaying() {
+        return prepared && wantPlaying && !completed;
+    }
+
+    public int getPosition() {
+        if (prepared) {
+            if (completed) return vv.getDuration();
+            if (!wantPlaying && pausedSeek >= 0) return pausedSeek;
+            return vv.getCurrentPosition();
+        }
+        return startPos;
+    }
+
+    /** Loads a video. startAt is in milliseconds. */
+    public void setSource(String url, int startAt, boolean autoPlay) {
+        this.url = url;
+        this.startPos = startAt < 0 ? 0 : startAt;
+        this.autoPlayOnPrepare = autoPlay;
+        this.started = true;
+        load();
+    }
+
+    private void load() {
+        prepared = false;
+        completed = false;
+        seeking = false;
+        userPaused = false;
+        wantPlaying = false;
+        pausedSeek = -1;
+        pendingSeek = -1;
+        buffer.setVisibility(View.VISIBLE);
+        errorBox.setVisibility(View.GONE);
+        center.setVisibility(View.GONE);
+        seek.setEnabled(false);
+        seek.setProgress(0);
+        seek.setSecondaryProgress(0);
+        posView.setText(formatTime(startPos));
+        durView.setText("0:00");
+        playBtn.setImageResource(R.drawable.ic_play);
+        setControlsVisible(true);
+        handler.removeCallbacks(hider);
+        vv.setVideoURI(Uri.parse(url));
+        vv.requestFocus();
+    }
+
+    private void onVideoPrepared(MediaPlayer mp) {
+        if (destroyed) return;
+        prepared = true;
+        completed = false;
+        userPaused = false;
+        wantPlaying = autoPlayOnPrepare;
+        pausedSeek = -1;
+        pendingSeek = -1;
+        buffer.setVisibility(View.GONE);
+        errorBox.setVisibility(View.GONE);
+        seek.setEnabled(true);
+        videoW = mp.getVideoWidth();
+        videoH = mp.getVideoHeight();
+        refreshAspect();
+        int dur = mp.getDuration();
+        if (dur > 0) durView.setText(formatTime(dur));
+        if (startPos > 0 && dur > 0 && startPos < dur) {
+            pendingSeek = startPos;
+            seekHoldUntil = System.currentTimeMillis() + SEEK_HOLD;
+            vv.seekTo(startPos);
+            posView.setText(formatTime(startPos));
+        }
+        startPos = 0;
+        if (wantPlaying) vv.start();
+        updatePlayIcon();
+        setControlsVisible(true);
+        startTicker();
+        if (wantPlaying) scheduleHide();
+    }
+
+    private void onVideoCompleted() {
+        completed = true;
+        userPaused = false;
+        wantPlaying = false;
+        pausedSeek = -1;
+        pendingSeek = -1;
+        handler.removeCallbacks(hider);
+        int dur = prepared ? vv.getDuration() : 0;
+        if (dur > 0) {
+            durView.setText(formatTime(dur));
+            posView.setText(formatTime(dur));
+            seek.setProgress(1000);
+            seek.setSecondaryProgress(1000);
+        }
+        playBtn.setImageResource(R.drawable.ic_play);
+        setControlsVisible(true);
+    }
+
+    private void onVideoError() {
+        prepared = false;
+        wantPlaying = false;
+        pausedSeek = -1;
+        pendingSeek = -1;
+        buffer.setVisibility(View.GONE);
+        center.setVisibility(View.GONE);
+        handler.removeCallbacks(hider);
+        handler.removeCallbacks(ticker);
+        errorText.setText("Cannot play this video.\nCheck your connection and try again.");
+        errorBox.setVisibility(View.VISIBLE);
+        setControlsVisible(true);
+    }
+
+    private void retry() {
+        errorBox.setVisibility(View.GONE);
+        startPos = 0;
+        autoPlayOnPrepare = true;
+        load();
+    }
+
+    private void setControlsVisible(boolean visible) {
+        controlsVisible = visible;
+        int vis = visible ? View.VISIBLE : View.GONE;
+        bottom.setVisibility(vis);
+        if (mode == MODE_FULLSCREEN) top.setVisibility(vis);
+        else top.setVisibility(View.GONE);
+        boolean showCenter = visible && prepared && errorBox.getVisibility() != View.VISIBLE;
+        center.setVisibility(showCenter ? View.VISIBLE : View.GONE);
+        if (!visible) handler.removeCallbacks(hider);
+    }
+
+    private void scheduleHide() {
+        handler.removeCallbacks(hider);
+        if (prepared && wantPlaying && !seeking) handler.postDelayed(hider, HIDE_DELAY);
+    }
+
+    private void onScreenTap() {
+        if (errorBox.getVisibility() == View.VISIBLE) return;
+        if (!prepared) return;
+        if (controlsVisible) {
+            if (wantPlaying) setControlsVisible(false);
+        } else {
+            setControlsVisible(true);
+            scheduleHide();
+        }
+    }
+
+    private void togglePlay() {
+        if (errorBox.getVisibility() == View.VISIBLE) {
+            retry();
+            return;
+        }
+        if (!prepared) return;
+        if (completed) {
+            completed = false;
+            pausedSeek = -1;
+            pendingSeek = -1;
+            vv.seekTo(0);
+            vv.start();
+            userPaused = false;
+            wantPlaying = true;
+            updatePlayIcon();
+            startTicker();
+            setControlsVisible(true);
+            scheduleHide();
+            return;
+        }
+        if (wantPlaying) {
+            vv.pause();
+            wantPlaying = false;
+            userPaused = true;
+            pausedSeek = -1;
+            handler.removeCallbacks(hider);
+            updatePlayIcon();
+            setControlsVisible(true);
+            updateProgress();
+            return;
+        }
+        wantPlaying = true;
+        userPaused = false;
+        int resumeAt = pausedSeek;
+        pausedSeek = -1;
+        if (resumeAt >= 0) {
+            doSeek(resumeAt);
+        }
+        vv.start();
+        updatePlayIcon();
+        setControlsVisible(true);
+        startTicker();
+        scheduleHide();
+    }
+
+    /** Seeks without losing the pending position while the player catches up. */
+    private void doSeek(int target) {
+        int dur = vv.getDuration();
+        if (target < 0) target = 0;
+        if (dur > 0 && target > dur) target = dur;
+        completed = false;
+        pendingSeek = target;
+        seekHoldUntil = System.currentTimeMillis() + SEEK_HOLD;
+        if (wantPlaying) {
+            // Seeking right after pausing works on all old Android versions.
+            vv.pause();
+            vv.seekTo(target);
+            vv.start();
+        } else {
+            vv.seekTo(target);
+            pausedSeek = target;
+        }
+    }
+
+    private void updatePlayIcon() {
+        playBtn.setImageResource(wantPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+    }
+
+    private void startTicker() {
+        handler.removeCallbacks(ticker);
+        if (prepared && !destroyed) handler.postDelayed(ticker, TICK);
+    }
+
+    private void updateProgress() {
+        if (!prepared) return;
+        int dur = vv.getDuration();
+        if (dur <= 0) return;
+        durView.setText(formatTime(dur));
+        int buf = vv.getBufferPercentage();
+        if (buf < 0) buf = 0;
+        if (buf > 100) buf = 100;
+        seek.setSecondaryProgress(buf * 10);
+        if (seeking) return;
+        long now = System.currentTimeMillis();
+        int cur;
+        if (pendingSeek >= 0 && now < seekHoldUntil) {
+            int actual = vv.getCurrentPosition();
+            if (Math.abs(actual - pendingSeek) > 1000) {
+                cur = pendingSeek;
+            } else {
+                pendingSeek = -1;
+                cur = actual;
+            }
+        } else {
+            pendingSeek = -1;
+            if (completed) return;
+            cur = vv.getCurrentPosition();
+        }
+        if (dur > 0) {
+            long p = (long) cur * 1000 / dur;
+            if (p < 0) p = 0;
+            if (p > 1000) p = 1000;
+            seek.setProgress((int) p);
+            posView.setText(formatTime(cur));
+        }
+    }
+
+    /** Fits the video to the player view, keeping its aspect ratio. */
+    public void refreshAspect() {
+        if (destroyed) return;
+        int cw = root.getWidth();
+        int ch = root.getHeight();
+        if (cw <= 0 || ch <= 0) {
+            cw = activity.getWindowManager().getDefaultDisplay().getWidth();
+            ch = activity.getWindowManager().getDefaultDisplay().getHeight();
+        }
+        int w = cw;
+        int h = ch;
+        if (videoW > 0 && videoH > 0) {
+            if ((long) w * videoH > (long) h * videoW) {
+                w = (int) ((long) h * videoW / videoH);
+            } else {
+                h = (int) ((long) w * videoH / videoW);
+            }
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) vv.getLayoutParams();
+        if (lp.width != w || lp.height != h) {
+            lp.width = w;
+            lp.height = h;
+            lp.gravity = Gravity.CENTER;
+            vv.setLayoutParams(lp);
+        }
+    }
+
+    public void onHostPause() {
+        handler.removeCallbacks(ticker);
+        handler.removeCallbacks(hider);
+        wasPlaying = prepared && wantPlaying;
+        if (prepared) vv.pause();
+    }
+
+    public void onHostResume() {
+        if (prepared && wasPlaying && !userPaused && !completed) {
+            vv.start();
+            wantPlaying = true;
+            updatePlayIcon();
+            setControlsVisible(true);
+            scheduleHide();
+        }
+        if (prepared) startTicker();
+    }
+
+    /** Stops the inline video while the full screen player is open. */
+    public void pauseForFullscreen() {
+        handler.removeCallbacks(ticker);
+        handler.removeCallbacks(hider);
+        if (prepared) {
+            wasPlaying = wantPlaying;
+            vv.pause();
+        }
+        wantPlaying = false;
+        userPaused = false;
+        updatePlayIcon();
+        if (prepared) updateProgress();
+    }
+
+    /** Continues at the position where the full screen player stopped. */
+    public void resumeFromFullscreen(int pos, boolean playing) {
+        if (!prepared) {
+            startPos = pos < 0 ? 0 : pos;
+            autoPlayOnPrepare = playing;
+            load();
+            return;
+        }
+        completed = false;
+        wasPlaying = false;
+        userPaused = !playing;
+        if (playing) {
+            wantPlaying = true;
+            doSeek(pos);
+            vv.start();
+            posView.setText(formatTime(pos));
+            updatePlayIcon();
+            setControlsVisible(true);
+            startTicker();
+            scheduleHide();
+        } else {
+            wantPlaying = false;
+            pausedSeek = pos < 0 ? 0 : pos;
+            pendingSeek = pausedSeek;
+            seekHoldUntil = System.currentTimeMillis() + SEEK_HOLD;
+            vv.seekTo(pausedSeek);
+            posView.setText(formatTime(pausedSeek));
+            updatePlayIcon();
+            setControlsVisible(true);
+            startTicker();
+        }
+    }
+
+    public void release() {
+        destroyed = true;
+        handler.removeCallbacks(ticker);
+        handler.removeCallbacks(hider);
+        if (started) {
+            try {
+                vv.stopPlayback();
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+    }
+
+    private static String formatTime(long ms) {
+        if (ms < 0) ms = 0;
+        long total = ms / 1000;
+        long h = total / 3600;
+        long m = (total % 3600) / 60;
+        long s = total % 60;
+        if (h > 0) return h + ":" + two(m) + ":" + two(s);
+        return m + ":" + two(s);
+    }
+
+    private static String two(long n) {
+        return n < 10 ? "0" + n : String.valueOf(n);
+    }
+}

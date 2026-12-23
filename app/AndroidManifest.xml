@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="me.vidwave.app"
+    android:versionCode="5"
+    android:versionName="0.4.0">
+
+    <uses-sdk android:minSdkVersion="3" android:targetSdkVersion="10" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/icon"
+        android:theme="@android:style/Theme.Black.NoTitleBar">
+
+        <activity android:name=".HomeActivity" android:label="@string/app_name" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".SearchActivity" android:label="@string/search_title" android:windowSoftInputMode="stateVisible|adjustResize" />
+        <activity android:name=".VideoActivity" android:label="@string/video_title"
+            android:configChanges="orientation|keyboardHidden" />
+        <activity android:name=".PlayerActivity" android:label="@string/video_title"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|keyboardHidden" />
+        <activity android:name=".ChannelActivity" android:label="@string/channel_title" />
+        <activity android:name=".FavoritesActivity" android:label="@string/favorites_title" />
+        <activity android:name=".FeedActivity" android:label="@string/app_name" />
+        <activity android:name=".PlaylistsActivity" android:label="@string/playlists_title" />
+        <activity android:name=".AddChannelsActivity" android:label="@string/add_channels_title" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".SettingsActivity" android:label="@string/settings_title" />
+        <activity android:name=".LoginActivity" android:label="@string/sign_in" android:windowSoftInputMode="adjustResize" />
+    </application>
+
+</manifest>

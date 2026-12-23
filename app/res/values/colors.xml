@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#FF000000</color>
+    <color name="panel">#FF1B1B1B</color>
+    <color name="text">#FFFFFFFF</color>
+    <color name="light">#FFCCCCCC</color>
+    <color name="dim">#FF888888</color>
+    <color name="accent">#FF4DA3FF</color>
+    <color name="accent_dark">#FF1E64B4</color>
+    <color name="accent_light">#FF8CC5FF</color>
+    <color name="accent_soft">#FFB7D8FF</color>
+    <color name="danger">#FFFF5555</color>
+    <color name="divider">#FF2E2E2E</color>
+    <color name="drawer_bg">#FF3B3B3B</color>
+    <color name="drawer_divider">#FF262626</color>
+    <color name="drawer_text">#FFD4D4D4</color>
+    <color name="drawer_title">#FFCFCFCF</color>
+    <color name="subscribe_text">#FF994700</color>
+</resources>

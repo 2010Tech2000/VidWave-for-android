@@ -1,0 +1,806 @@
+package me.vidwave.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.os.AsyncTask;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.AbsListView;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class VideoActivity extends Activity {
+    public static final String EXTRA_ID = "videoId";
+    private static final int TAB_INFO = 0;
+    private static final int TAB_RELATED = 1;
+    private static final int TAB_COMMENTS = 2;
+    private static final int COMMENT_PAGE_SIZE = 25;
+    private static final int REQ_PLAYER = 1;
+    private static final String COMMENT_TAG = "-From VidWave for android";
+    private static final int[] STAR_IDS = {
+            R.id.star1, R.id.star2, R.id.star3, R.id.star4, R.id.star5
+    };
+
+    private String videoId;
+    private Video video;
+    private TextView[] tabs;
+
+    private View infoPanel;
+    private TextView infoStatus;
+    private ImageView thumbnail;
+    private ImageButton playOverlay;
+    private TextView title;
+    private TextView meta;
+    private View ratingBox;
+    private TextView ratingLine;
+    private ImageButton[] starButtons;
+    private View uploaderRow;
+    private ImageView uploaderAvatar;
+    private Button uploaderButton;
+    private TextView descLabel;
+    private TextView description;
+    private int userRating;
+    private boolean ratingBusy;
+
+    private View playerRoot;
+    private PlayerController player;
+    private boolean playerStarted;
+    private boolean fullscreenOpen;
+    private String playerUrl = "";
+    private String playerTitle = "";
+
+    private final List<Video> related = new ArrayList<Video>();
+    private VideoAdapter relatedAdapter;
+    private TextView relatedFooter;
+    private ListView relatedList;
+
+    private final List<Comment> comments = new ArrayList<Comment>();
+    private CommentAdapter commentAdapter;
+    private ListView commentList;
+    private TextView commentsFooter;
+    private View commentInputBar;
+    private View commentSignIn;
+    private EditText commentInput;
+    private Button commentPost;
+    private View commentsPanel;
+    private int commentTotal = -1;
+    private boolean commentsStarted;
+    private boolean commentsLoading;
+    private boolean commentsFailed;
+    private int commentGeneration;
+
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        videoId = getIntent().getStringExtra(EXTRA_ID);
+        if (videoId == null || videoId.length() == 0) {
+            finish();
+            return;
+        }
+        Prefs.init(this);
+        ThumbLoader.init(this);
+        setContentView(R.layout.video);
+        LogoLoader.load(this);
+
+        infoPanel = findViewById(R.id.infoPanel);
+        infoStatus = (TextView) findViewById(R.id.infoStatus);
+        thumbnail = (ImageView) findViewById(R.id.thumb);
+        playOverlay = (ImageButton) findViewById(R.id.playOverlay);
+        title = (TextView) findViewById(R.id.title);
+        meta = (TextView) findViewById(R.id.meta);
+        ratingBox = findViewById(R.id.ratingBox);
+        ratingLine = (TextView) findViewById(R.id.ratingLine);
+        uploaderRow = findViewById(R.id.uploaderRow);
+        uploaderAvatar = (ImageView) findViewById(R.id.uploaderAvatar);
+        uploaderButton = (Button) findViewById(R.id.uploaderButton);
+        descLabel = (TextView) findViewById(R.id.descLabel);
+        description = (TextView) findViewById(R.id.description);
+
+        resizePlayerBox();
+
+        playerRoot = findViewById(R.id.playerRoot);
+        playerRoot.setVisibility(View.GONE);
+        player = new PlayerController(this, playerRoot, PlayerController.MODE_INLINE);
+        player.setListener(new PlayerController.Listener() {
+            public void onFullscreenClick(int position, boolean playing) {
+                if (getResources().getConfiguration().orientation
+                        != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+                    return;
+                }
+                openFullscreen(position, playing);
+            }
+
+            public void onExitClick(int position, boolean playing) {
+            }
+        });
+        updateFullscreenButton();
+
+        View.OnClickListener playClick = new View.OnClickListener() {
+            public void onClick(View v) {
+                startPlayback();
+            }
+        };
+        playOverlay.setOnClickListener(playClick);
+        thumbnail.setOnClickListener(playClick);
+
+        starButtons = new ImageButton[5];
+        for (int i = 0; i < 5; i++) {
+            final int stars = i + 1;
+            starButtons[i] = (ImageButton) findViewById(STAR_IDS[i]);
+            starButtons[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    rate(stars);
+                }
+            });
+        }
+        Header.addText(this, "More", new View.OnClickListener() {
+            public void onClick(View v) {
+                showMoreMenu();
+            }
+        });
+
+        LinearLayout tabBar = (LinearLayout) findViewById(R.id.watchTabs);
+        tabs = new TextView[3];
+        String[] names = {"Info", "Related videos", "Comments"};
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            tabs[i] = Tabs.add(this, tabBar, names[i], true);
+            tabs[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    showTab(index);
+                }
+            });
+        }
+        Tabs.select(tabs, TAB_INFO);
+
+        relatedList = (ListView) findViewById(R.id.relatedList);
+        relatedFooter = makeFooter();
+        relatedFooter.setText("Loading related videos...");
+        relatedFooter.setVisibility(View.VISIBLE);
+        relatedList.addFooterView(relatedFooter, null, false);
+        relatedAdapter = new VideoAdapter(this, related);
+        relatedList.setAdapter(relatedAdapter);
+        relatedList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                if (position < related.size()) {
+                    Intent intent = new Intent(VideoActivity.this, VideoActivity.class);
+                    intent.putExtra(EXTRA_ID, related.get(position).id);
+                    startActivity(intent);
+                }
+            }
+        });
+
+        commentsPanel = findViewById(R.id.commentsPanel);
+        commentInputBar = findViewById(R.id.commentInputBar);
+        commentSignIn = findViewById(R.id.commentSignIn);
+        commentInput = (EditText) findViewById(R.id.commentInput);
+        commentPost = (Button) findViewById(R.id.commentPost);
+        commentSignIn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(VideoActivity.this, LoginActivity.class));
+            }
+        });
+        commentPost.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                postComment();
+            }
+        });
+        commentList = (ListView) findViewById(R.id.commentList);
+        commentsFooter = makeFooter();
+        commentsFooter.setVisibility(View.GONE);
+        commentList.addFooterView(commentsFooter, null, false);
+        commentAdapter = new CommentAdapter();
+        commentList.setAdapter(commentAdapter);
+        commentList.setOnScrollListener(new AbsListView.OnScrollListener() {
+            public void onScrollStateChanged(AbsListView view, int scrollState) {
+            }
+
+            public void onScroll(AbsListView view, int firstVisible, int visibleCount, int totalCount) {
+                int last = firstVisible + visibleCount;
+                if (!commentsLoading && !commentsFailed && commentTotal > comments.size()
+                        && last >= commentAdapter.getCount() - 3) {
+                    loadComments(comments.size() + 1);
+                }
+            }
+        });
+
+        showTab(TAB_INFO);
+        updateCommentInput();
+        loadVideo();
+        loadRelated();
+    }
+
+    private void updateFullscreenButton() {
+        View b = findViewById(R.id.playerFull);
+        if (b == null) return;
+        b.setVisibility(View.VISIBLE);
+    }
+
+    private void resizePlayerBox() {
+        int width = getWindowManager().getDefaultDisplay().getWidth();
+        View playerBox = findViewById(R.id.playerBox);
+        ViewGroup.LayoutParams boxParams = playerBox.getLayoutParams();
+        int h = width * 9 / 16;
+        if (boxParams.height != h) {
+            boxParams.height = h;
+            playerBox.setLayoutParams(boxParams);
+        }
+    }
+
+    private TextView makeFooter() {
+        TextView f = new TextView(this);
+        int pad = Util.dp(this, 14);
+        f.setPadding(pad, pad, pad, pad);
+        f.setGravity(Gravity.CENTER);
+        f.setTextColor(getResources().getColor(R.color.dim));
+        f.setTextSize(13);
+        return f;
+    }
+
+    protected void onResume() {
+        super.onResume();
+        Prefs.init(this);
+        updateCommentInput();
+        if (playerStarted && !fullscreenOpen && player != null) {
+            player.onHostResume();
+        }
+    }
+
+    protected void onPause() {
+        super.onPause();
+        if (playerStarted && !fullscreenOpen && player != null) {
+            player.onHostPause();
+        }
+    }
+
+    protected void onDestroy() {
+        if (player != null) player.release();
+        super.onDestroy();
+    }
+
+    /** Rotating the watch page to landscape opens the full screen player. */
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (player == null) return;
+        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+                && playerStarted && !fullscreenOpen) {
+            openFullscreen(player.getPosition(), player.isPlaying());
+        } else {
+            resizePlayerBox();
+            if (player != null) player.refreshAspect();
+        }
+        updateFullscreenButton();
+    }
+
+    private void openFullscreen(int position, boolean playing) {
+        if (fullscreenOpen || playerUrl == null || playerUrl.length() == 0) return;
+        fullscreenOpen = true;
+        if (playerStarted) player.pauseForFullscreen();
+        Intent i = new Intent(VideoActivity.this, PlayerActivity.class);
+        i.putExtra(PlayerActivity.EXTRA_URL, playerUrl);
+        i.putExtra(PlayerActivity.EXTRA_TITLE, playerTitle);
+        i.putExtra(PlayerActivity.EXTRA_POS, position);
+        i.putExtra(PlayerActivity.EXTRA_PLAY, playing);
+        startActivityForResult(i, REQ_PLAYER);
+    }
+
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_PLAYER) return;
+        fullscreenOpen = false;
+        try {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        } catch (Throwable ignored) {
+        }
+        if (playerStarted && player != null) {
+            int pos = data != null ? data.getIntExtra(PlayerActivity.RESULT_POS, 0) : player.getPosition();
+            boolean playing = data != null
+                    && data.getBooleanExtra(PlayerActivity.RESULT_PLAYING, false);
+            player.resumeFromFullscreen(pos, playing);
+        }
+    }
+
+    private void updateCommentInput() {
+        boolean signedIn = Prefs.signedIn(this);
+        commentInputBar.setVisibility(signedIn ? View.VISIBLE : View.GONE);
+        commentSignIn.setVisibility(signedIn ? View.GONE : View.VISIBLE);
+    }
+
+    private void showTab(int index) {
+        Tabs.select(tabs, index);
+        infoPanel.setVisibility(index == TAB_INFO ? View.VISIBLE : View.GONE);
+        relatedList.setVisibility(index == TAB_RELATED ? View.VISIBLE : View.GONE);
+        commentsPanel.setVisibility(index == TAB_COMMENTS ? View.VISIBLE : View.GONE);
+        if (index == TAB_COMMENTS && !commentsStarted) {
+            commentsStarted = true;
+            loadComments(1);
+        }
+    }
+
+    private void startPlayback() {
+        if (playerStarted) return;
+        String url;
+        String title = "";
+        if (video != null) {
+            url = video.playUrl;
+            title = video.title;
+            HistoryStore.add(this, video);
+        } else {
+            url = Api.BASE + "/videoplayback/" + Api.seg(videoId) + ".mp4";
+        }
+        if (url == null || url.length() == 0) {
+            Toast.makeText(this, "No video address.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        playerUrl = url;
+        playerTitle = title;
+        playerStarted = true;
+        thumbnail.setVisibility(View.GONE);
+        playOverlay.setVisibility(View.GONE);
+        playerRoot.setVisibility(View.VISIBLE);
+        player.setTitle(title);
+        player.setSource(url, 0, true);
+    }
+
+    private void showMoreMenu() {
+        String[] items = {"Add to favorites", "Favorites", "Refresh"};
+        new AlertDialog.Builder(this)
+                .setTitle("More")
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        if (which == 0) favorite();
+                        else if (which == 1) openFavorites();
+                        else refreshVideo();
+                    }
+                })
+                .show();
+    }
+
+    private void openFavorites() {
+        if (Prefs.signedIn(this)) {
+            startActivity(new Intent(this, FavoritesActivity.class));
+        } else {
+            promptSignIn("Sign in to see your favorites.");
+        }
+    }
+
+    private void refreshVideo() {
+        video = null;
+        infoStatus.setText("Loading...");
+        infoStatus.setVisibility(View.VISIBLE);
+        hideInfo();
+        related.clear();
+        relatedFooter.setText("Loading related videos...");
+        relatedFooter.setVisibility(View.VISIBLE);
+        relatedAdapter.notifyDataSetChanged();
+        loadVideo();
+        loadRelated();
+    }
+
+    private void hideInfo() {
+        title.setVisibility(View.GONE);
+        meta.setVisibility(View.GONE);
+        ratingBox.setVisibility(View.GONE);
+        uploaderRow.setVisibility(View.GONE);
+        descLabel.setVisibility(View.GONE);
+        description.setVisibility(View.GONE);
+    }
+
+    private void loadVideo() {
+        final String path = Api.url("/feeds/api/videos/" + Api.seg(videoId), "v", "2");
+        new AsyncTask<Void, Void, Video>() {
+            private String error;
+
+            protected Video doInBackground(Void... params) {
+                try {
+                    return AtomParser.parseVideo(Api.get(path));
+                } catch (ApiException e) {
+                    error = e.getMessage();
+                    return null;
+                } catch (Exception e) {
+                    error = "Could not read the video details.";
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(Video v) {
+                if (isFinishing()) return;
+                if (v == null) {
+                    infoStatus.setText(error != null ? error : "Could not load this video.");
+                    infoStatus.setVisibility(View.VISIBLE);
+                    return;
+                }
+                bind(v);
+            }
+        }.execute();
+    }
+
+    private void bind(final Video v) {
+        video = v;
+        infoStatus.setVisibility(View.GONE);
+        ThumbLoader.load(thumbnail, v.thumbLarge, 480, 270);
+        if (!playerStarted) playOverlay.setVisibility(View.VISIBLE);
+        if (!playerStarted) player.setTitle(v.title);
+
+        title.setText(v.title);
+        title.setVisibility(View.VISIBLE);
+
+        StringBuilder sb = new StringBuilder();
+        String date = Util.formatDate(v.published);
+        if (date.length() > 0) sb.append(date).append("  |  ");
+        sb.append(Util.formatViews(v.views));
+        if (v.category.length() > 0) sb.append("  |  ").append(v.category);
+        meta.setText(sb.toString());
+        meta.setVisibility(View.VISIBLE);
+
+        userRating = Prefs.getVideoRating(this, videoId);
+        updateStars();
+        ratingBox.setVisibility(View.VISIBLE);
+
+        if (v.uploader.length() > 0) {
+            uploaderRow.setVisibility(View.VISIBLE);
+            uploaderButton.setText("by " + v.uploader);
+            ThumbLoader.load(uploaderAvatar, Api.BASE + "/avatar/" + Api.seg(v.uploader) + ".jpg",
+                    96, 96, R.drawable.avatar_default);
+            View.OnClickListener openChannel = new View.OnClickListener() {
+                public void onClick(View view) {
+                    Intent i = new Intent(VideoActivity.this, ChannelActivity.class);
+                    i.putExtra(ChannelActivity.EXTRA_NAME, v.uploader);
+                    startActivity(i);
+                }
+            };
+            uploaderButton.setOnClickListener(openChannel);
+            uploaderAvatar.setOnClickListener(openChannel);
+        } else {
+            uploaderRow.setVisibility(View.GONE);
+        }
+
+        description.setText(v.description.length() > 0 ? v.description : "No description.");
+        descLabel.setVisibility(View.VISIBLE);
+        description.setVisibility(View.VISIBLE);
+    }
+
+    private void updateStars() {
+        if (video == null) return;
+        int full = userRating > 0 ? userRating : (int) Math.round(video.rating);
+        if (full < 0) full = 0;
+        if (full > 5) full = 5;
+        for (int i = 0; i < 5; i++) {
+            starButtons[i].setImageResource(i < full
+                    ? R.drawable.ic_rating_star_full : R.drawable.ic_rating_star_empty);
+        }
+        StringBuilder sb = new StringBuilder();
+        if (video.ratingCount > 0) {
+            sb.append(Util.formatRating(video.rating)).append("/5.0 (")
+                    .append(Util.formatCount(video.ratingCount))
+                    .append(video.ratingCount == 1 ? " rating)" : " ratings)");
+        } else {
+            sb.append("No ratings yet");
+        }
+        if (userRating > 0) {
+            sb.append("  |  Your rating: ").append(userRating).append("/5");
+        } else {
+            sb.append("  |  Tap a star to rate");
+        }
+        ratingLine.setText(sb.toString());
+    }
+
+    private void loadRelated() {
+        final String path = Api.url("/feeds/api/videos/" + Api.seg(videoId) + "/related",
+                "max-results", "8", "v", "2");
+        new AsyncTask<Void, Void, Feed>() {
+            private boolean failed;
+
+            protected Feed doInBackground(Void... params) {
+                try {
+                    return AtomParser.parseVideoFeed(Api.get(path));
+                } catch (Exception e) {
+                    failed = true;
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(Feed feed) {
+                if (isFinishing()) return;
+                related.clear();
+                if (feed != null) {
+                    for (int i = 0; i < feed.videos.size(); i++) {
+                        Video rv = feed.videos.get(i);
+                        if (!rv.id.equals(videoId)) related.add(rv);
+                    }
+                }
+                relatedAdapter.notifyDataSetChanged();
+                if (related.isEmpty()) {
+                    relatedFooter.setText(failed ? "Could not load related videos." : "No related videos.");
+                    relatedFooter.setVisibility(View.VISIBLE);
+                } else {
+                    relatedFooter.setVisibility(View.GONE);
+                }
+            }
+        }.execute();
+    }
+
+    /** Rates the video 1-5 stars. Tapping the same star again removes the rating. */
+    private void rate(final int value) {
+        if (!Prefs.signedIn(this)) {
+            promptSignIn("Sign in to rate videos.");
+            return;
+        }
+        if (video == null || ratingBusy) return;
+        final boolean removing = value == userRating;
+        ratingBusy = true;
+        String xml = "<entry xmlns=\"" + XmlNode.ATOM + "\" xmlns:gd=\"" + XmlNode.GD
+                + "\"><gd:rating value=\"" + (removing ? 0 : value) + "\"/></entry>";
+        String msg = removing ? "Rating removed."
+                : "You rated this video " + value + (value == 1 ? " star." : " stars.");
+        doWrite("/feeds/api/videos/" + Api.seg(videoId) + "/ratings", xml, msg, new Runnable() {
+            public void run() {
+                ratingBusy = false;
+                userRating = removing ? 0 : value;
+                Prefs.setVideoRating(VideoActivity.this, videoId, userRating);
+                updateStars();
+            }
+        }, new Runnable() {
+            public void run() {
+                ratingBusy = false;
+            }
+        });
+    }
+
+    private void favorite() {
+        if (!Prefs.signedIn(this)) {
+            promptSignIn("Sign in to add favorites.");
+            return;
+        }
+        String xml = "<entry xmlns=\"" + XmlNode.ATOM + "\"><id>"
+                + Util.esc(videoId) + "</id></entry>";
+        doWrite("/feeds/api/users/default/favorites", xml, "Added to favorites.", null, null);
+    }
+
+    private void promptSignIn(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        startActivity(new Intent(this, LoginActivity.class));
+    }
+
+    private void doWrite(final String path, final String xml, final String successMsg,
+                         final Runnable onSuccess, final Runnable onDone) {
+        new AsyncTask<Void, Void, String>() {
+            private ApiException error;
+
+            protected String doInBackground(Void... params) {
+                try {
+                    return Api.post(path, xml);
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(String result) {
+                if (isFinishing()) return;
+                if (result != null) {
+                    Toast.makeText(VideoActivity.this, successMsg, Toast.LENGTH_SHORT).show();
+                    if (onSuccess != null) onSuccess.run();
+                } else if (error != null) {
+                    if (error.status == 401) {
+                        Prefs.clearLogin(VideoActivity.this);
+                        Toast.makeText(VideoActivity.this, "Your sign-in expired. Sign in again.", Toast.LENGTH_LONG).show();
+                        startActivity(new Intent(VideoActivity.this, LoginActivity.class));
+                    } else {
+                        Toast.makeText(VideoActivity.this, error.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }
+                if (onDone != null) onDone.run();
+            }
+        }.execute();
+    }
+
+    private void loadComments(int startIndex) {
+        commentsLoading = true;
+        commentsFailed = false;
+        commentsFooter.setText("Loading comments...");
+        commentsFooter.setVisibility(View.VISIBLE);
+        final int gen = commentGeneration;
+        final String path = Api.url("/feeds/api/videos/" + Api.seg(videoId) + "/comments",
+                "start-index", String.valueOf(startIndex),
+                "max-results", String.valueOf(COMMENT_PAGE_SIZE),
+                "v", "2");
+        new AsyncTask<Void, Void, CommentPage>() {
+            private ApiException error;
+
+            protected CommentPage doInBackground(Void... params) {
+                try {
+                    return AtomParser.parseCommentFeed(Api.get(path));
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                } catch (Exception e) {
+                    error = new ApiException(-1, "Could not read the comments.");
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(CommentPage page) {
+                if (isFinishing() || gen != commentGeneration) return;
+                commentsLoading = false;
+                if (page != null) {
+                    commentTotal = page.totalResults;
+                    comments.addAll(page.comments);
+                    commentAdapter.notifyDataSetChanged();
+                    updateCommentsFooter();
+                } else {
+                    commentsFailed = true;
+                    String msg = error != null ? error.getMessage() : "Could not load comments.";
+                    if (comments.isEmpty()) {
+                        commentsFooter.setText(msg);
+                        commentsFooter.setVisibility(View.VISIBLE);
+                    } else {
+                        Toast.makeText(VideoActivity.this, msg, Toast.LENGTH_LONG).show();
+                        commentsFooter.setVisibility(View.GONE);
+                    }
+                }
+            }
+        }.execute();
+    }
+
+    private void updateCommentsFooter() {
+        if (comments.isEmpty()) {
+            commentsFooter.setText("No comments yet. Be the first to comment.");
+            commentsFooter.setVisibility(View.VISIBLE);
+        } else if (commentTotal > comments.size()) {
+            commentsFooter.setText("Scroll for more comments.");
+            commentsFooter.setVisibility(View.VISIBLE);
+        } else {
+            commentsFooter.setVisibility(View.GONE);
+        }
+    }
+
+    private String voteKey(Comment c) {
+        String id = c.id != null && c.id.length() > 0 ? c.id : (c.author + "_" + c.text.hashCode());
+        return videoId + "_" + id;
+    }
+
+    private void toggleVote(Comment c, int dir) {
+        int current = Prefs.getCommentVote(this, voteKey(c));
+        int next = current == dir ? 0 : dir;
+        Prefs.setCommentVote(this, voteKey(c), next);
+        commentAdapter.notifyDataSetChanged();
+    }
+
+    private void beginReply(Comment c) {
+        if (!Prefs.signedIn(this)) {
+            promptSignIn("Sign in to reply.");
+            return;
+        }
+        String tag = "@" + c.author + " ";
+        commentInput.setText(tag);
+        commentInput.setSelection(tag.length());
+        commentInput.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        imm.showSoftInput(commentInput, InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    private void postComment() {
+        if (!Prefs.signedIn(this)) {
+            Toast.makeText(this, "Sign in to comment.", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, LoginActivity.class));
+            return;
+        }
+        String text = commentInput.getText().toString().trim();
+        if (text.length() == 0) {
+            Toast.makeText(this, "Type a comment first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Prefs.signatureEnabled(this)) {
+            text = text + "\n" + COMMENT_TAG;
+        }
+        commentPost.setEnabled(false);
+        commentPost.setText("Posting...");
+        final String path = "/feeds/api/videos/" + Api.seg(videoId) + "/comments";
+        final String xml = "<entry xmlns=\"" + XmlNode.ATOM + "\"><content>"
+                + Util.esc(text) + "</content></entry>";
+        new AsyncTask<Void, Void, String>() {
+            private ApiException error;
+
+            protected String doInBackground(Void... params) {
+                try {
+                    return Api.post(path, xml);
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(String result) {
+                if (isFinishing()) return;
+                commentPost.setEnabled(true);
+                commentPost.setText("Post");
+                if (result != null) {
+                    commentInput.setText("");
+                    InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    imm.hideSoftInputFromWindow(commentInput.getWindowToken(), 0);
+                    Comment fresh = null;
+                    try {
+                        fresh = AtomParser.parseComment(result);
+                    } catch (Exception e) {
+                        fresh = null;
+                    }
+                    if (fresh != null) {
+                        comments.add(0, fresh);
+                        if (commentTotal >= 0) commentTotal++;
+                        commentAdapter.notifyDataSetChanged();
+                        updateCommentsFooter();
+                    } else {
+                        commentGeneration++;
+                        comments.clear();
+                        commentTotal = -1;
+                        commentAdapter.notifyDataSetChanged();
+                        loadComments(1);
+                    }
+                    Toast.makeText(VideoActivity.this, "Comment posted.", Toast.LENGTH_SHORT).show();
+                } else if (error != null) {
+                    if (error.status == 401) {
+                        Prefs.clearLogin(VideoActivity.this);
+                        Toast.makeText(VideoActivity.this, "Your sign-in expired. Sign in again.", Toast.LENGTH_LONG).show();
+                        startActivity(new Intent(VideoActivity.this, LoginActivity.class));
+                    } else {
+                        Toast.makeText(VideoActivity.this, error.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }
+            }
+        }.execute();
+    }
+
+    private class CommentAdapter extends BaseAdapter {
+        private final LayoutInflater inflater = LayoutInflater.from(VideoActivity.this);
+
+        public int getCount() {
+            return comments.size();
+        }
+
+        public Object getItem(int position) {
+            return comments.get(position);
+        }
+
+        public long getItemId(int position) {
+            return position;
+        }
+
+        public View getView(int position, View convertView, ViewGroup parent) {
+            View row = convertView;
+            if (row == null) {
+                row = inflater.inflate(R.layout.row_comment, parent, false);
+            }
+            final Comment c = comments.get(position);
+            ((TextView) row.findViewById(R.id.author)).setText(c.author);
+            ((TextView) row.findViewById(R.id.date)).setText(Util.formatDate(c.published));
+            ((TextView) row.findViewById(R.id.body)).setText(c.text);
+
+            Button reply = (Button) row.findViewById(R.id.commentReply);
+            reply.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    beginReply(c);
+                }
+            });
+            return row;
+        }
+    }
+}

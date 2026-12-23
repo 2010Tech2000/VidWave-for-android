@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VidWave</string>
+    <string name="thumbnail">Thumbnail</string>
+    <string name="video_title">Video</string>
+    <string name="search_title">Search</string>
+    <string name="comments_title">Comments</string>
+    <string name="channel_title">Channel</string>
+    <string name="favorites_title">Favorites</string>
+    <string name="playlists_title">Playlists</string>
+    <string name="add_channels_title">Add channels</string>
+    <string name="settings_title">Settings</string>
+    <string name="sign_in">Sign in</string>
+    <string name="back">Back</string>
+</resources>

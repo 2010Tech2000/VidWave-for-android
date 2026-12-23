@@ -1,0 +1,36 @@
+.theme-dark body { background-color: #0B1526; background-image: none; animation: none; color: #D8DEE9; }
+.theme-dark .window { background: #2E3440; box-shadow: inset -1px -1px #1F232A, inset 1px 1px #7A8BB0, inset -2px -2px #4C566A, inset 2px 2px #52648F, inset -3px -3px #272F44, inset 3px 3px #6175A5, 4px 4px 15px rgba(0, 0, 0, 0.4); }
+.theme-dark .window-header { background: #3B4A6B; background: -webkit-linear-gradient(top, #6F8FD8 0%, #52648F 8%, #4B5C86 40%, #5F73A8 88%, #272F44 100%); background: linear-gradient(to bottom, #6F8FD8 0%, #52648F 8%, #4B5C86 40%, #5F73A8 88%, #272F44 100%); color: #FFF; border-color: #52648F #1F232A #272F44 #52648F; }
+.theme-dark .toolbar { background: #30353D; border-color: #1F232A; color: #D8DEE9; }
+.theme-dark .tb-group + .tb-group { border-color: #4C566A; }
+.theme-dark .tbtn, .theme-dark .nav-btn { background-color: #3B4252; color: #ECEFF4 !important; border-color: #7A8BB0; }
+.theme-dark .tbtn:hover, .theme-dark .nav-btn:hover { background-color: #5A6A90; color: #FFF !important; }
+.theme-dark .tbtn[disabled], .theme-dark .tbtn[disabled]:hover { background-color: #3B4252; color: #ECEFF4 !important; }
+.theme-dark .view-toggle a { background: #3B4252; color: #ECEFF4; border-color: #7A8BB0; }
+.theme-dark .view-toggle a.on, .theme-dark .view-toggle a:hover { background: #5A6A90; color: #FFF; }
+.theme-dark .main-content { background: #2B2F36; color: #D8DEE9; border-color: #1F232A; }
+.theme-dark .address-bar, .theme-dark .window-footer, .theme-dark .selection-bar { background: #2E3440; border-color: #1F232A; color: #D8DEE9; }
+.theme-dark .address-bar label { color: #D8DEE9; }
+.theme-dark .address-input, .theme-dark .xp-input { background: #3B4252; color: #ECEFF4; border-color: #4C566A; }
+.theme-dark a { color: #8FBCFF; }
+.theme-dark .sidebar { background: #353C4A; }
+.theme-dark .sidebar-card { background: #2E3440; border-color: #4C566A; color: #D8DEE9; }
+.theme-dark .sidebar-card-title { background: #434C5E; }
+.theme-dark .side-link { color: #A9C8FF; }
+.theme-dark .list-head, .theme-dark .panel, .theme-dark .tile { background: #30353D; border-color: #434C5E; }
+.theme-dark .content-box { background: #30353D; border-color: #434C5E; color: #D8DEE9; }
+.theme-dark .content-box h2, .theme-dark .panel-title, .theme-dark .panel h3 { color: #A3C4F3; border-color: #434C5E; }
+.theme-dark .logoff-btn, .theme-dark .jump-btn { border-color: #C9D3EA; }
+.theme-dark .btn, .theme-dark .btn-inline, .theme-dark .xp-btn, .theme-dark .nav-btn, .theme-dark .jump-btn { background: -webkit-linear-gradient(top, #68758e 0%, #3B4252 86%, #252b36 100%); background: linear-gradient(to bottom, #68758e 0%, #3B4252 86%, #252b36 100%); color: #ECEFF4 !important; border-color: #7A8BB0; }
+.theme-dark .btn:hover, .theme-dark .btn:focus, .theme-dark .btn:active, .theme-dark .btn-inline:hover, .theme-dark .btn-inline:focus, .theme-dark .btn-inline:active, .theme-dark .xp-btn:hover, .theme-dark .nav-btn:hover, .theme-dark .jump-btn:hover { background: -webkit-linear-gradient(top, #8393b2 0%, #5A6A90 86%, #3d4c68 100%); background: linear-gradient(to bottom, #8393b2 0%, #5A6A90 86%, #3d4c68 100%); color: #FFF !important; }
+.theme-dark .filelist th { background: #3B4252; color: #ECEFF4; border-color: #2E3440; }
+.theme-dark .filelist th a, .theme-dark .filelist .c-name a, .theme-dark .tile-link { color: #ECEFF4; }
+.theme-dark .filelist td { border-color: #353B45; }
+.theme-dark .filelist tr.odd td, .theme-dark .filelist .up-row td { background-color: #2F343C; }
+.theme-dark .filelist tbody tr:hover td { background-color: #3A4250; }
+.theme-dark .filelist tr.sel td, .theme-dark .tile.sel { background-color: #3D5A8A; }
+.theme-dark .muted, .theme-dark .tile-info { color: #9AA5B8; }
+.theme-dark .thumb, .theme-dark .code-view, .theme-dark .editor-text, .theme-dark .preview-img, .theme-dark .dropzone { background: #23272E; border-color: #434C5E; color: #E5E9F0; }
+.theme-dark .msg { color: #1B1B1B; }
+.theme-dark body.logon-page, .theme-dark .logon-mid { background: #2E3440; }
+.theme-dark .logon-top, .theme-dark .logon-bottom { background: #1F232A; }

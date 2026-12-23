@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="fill_parent"
+    android:layout_height="fill_parent"
+    android:orientation="vertical"
+    android:background="@color/bg">
+
+    <include layout="@layout/header" />
+
+    <HorizontalScrollView
+        android:id="@+id/feedTabsScroll"
+        android:layout_width="fill_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/panel"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/feedTabs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <ListView
+        android:id="@+id/list"
+        android:layout_width="fill_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/bg"
+        android:divider="@color/divider"
+        android:dividerHeight="1dp"
+        android:cacheColorHint="#FF000000"
+        android:listSelector="@drawable/row_selector" />
+</LinearLayout>
