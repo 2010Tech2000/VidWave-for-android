@@ -14,8 +14,17 @@ OUTPUT = ROOT / "_site"
 
 SITE_NAME = "VidWave for Android"
 
-OWNER = os.environ.get("VIDWAVE_OWNER", "")
-REPO = os.environ.get("VIDWAVE_REPO", "")
+REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "")
+if not REPOSITORY:
+    OWNER = os.environ.get("VIDWAVE_OWNER", "")
+    REPO = os.environ.get("VIDWAVE_REPO", "")
+    REPOSITORY = f"{OWNER}/{REPO}" if OWNER and REPO else ""
+
+if "/" in REPOSITORY:
+    OWNER, REPO = REPOSITORY.split("/", 1)
+else:
+    OWNER = ""
+    REPO = ""
 
 GITHUB_API = (
     f"https://api.github.com/repos/{OWNER}/{REPO}/releases"
@@ -272,9 +281,7 @@ def page(title, content, root_path, active):
     </div>
 
     <div style="width: 100%; color: #FFFFFF; text-align: center; padding: 6px 0; text-shadow: 1px 1px 2px #000000; filter: drop-shadow(1px 1px 2px rgba(0, 0, 0, 0.7));">
-        VidWave for Android &mdash;
-        <a href="https://vidwave.me" style="color: #FFFFFF;">vidwave.me</a>
-        | Android client
+        VidWave for Android | <a href="https://github.com/2010Tech2000/VidWave-for-android" style="color: #FFFFFF;">GitHub repository</a> | from 2010Tech
     </div>
     <script type="text/javascript">
     {THEME_TOGGLE_SCRIPT}
