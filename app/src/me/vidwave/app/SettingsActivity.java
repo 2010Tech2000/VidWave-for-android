@@ -18,7 +18,10 @@ import java.util.List;
 import me.vidwave.app.Channel;
 
 public class SettingsActivity extends DrawerActivity {
+    private static final String RELEASE_DATE = "24 December 2026";
+
     private TextView accountView;
+    private TextView versionView;
     private Button authButton;
     private Button subButton;
     private boolean creatorSubscribed;
@@ -35,6 +38,25 @@ public class SettingsActivity extends DrawerActivity {
 
         accountView = (TextView) findViewById(R.id.settingsAccount);
         authButton = (Button) findViewById(R.id.settingsAuthButton);
+        versionView = (TextView) findViewById(R.id.settingsVersion);
+        String version = "0.6.0";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+        }
+        if (versionView != null) {
+            versionView.setText("VidWave for Android v" + version + " - " + RELEASE_DATE);
+        }
+        View tag = findViewById(R.id.settingsTag);
+        if (tag != null) {
+            tag.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    Intent i = new Intent(SettingsActivity.this, ChannelActivity.class);
+                    i.putExtra(ChannelActivity.EXTRA_NAME, Subscriptions.CREATOR);
+                    startActivity(i);
+                }
+            });
+        }
         subButton = (Button) findViewById(R.id.settingsSubButton);
         subButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {

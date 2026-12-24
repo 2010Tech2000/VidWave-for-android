@@ -10,6 +10,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:scrollbars="none"
+        android:fadingEdge="none"
         android:fillViewport="true">
 
         <LinearLayout
@@ -136,13 +137,18 @@
                 android:paddingBottom="8dp">
 
                 <TextView
+                    android:id="@+id/drawerTag"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
                     android:text="from 2010Tech"
-                    android:textColor="@color/drawer_text"
+                    android:textColor="@color/accent_light"
                     android:textSize="13sp"
-                    android:singleLine="true" />
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:clickable="true" />
 
                 <Button
                     android:id="@+id/drawerSubButton"

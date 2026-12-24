@@ -44,7 +44,7 @@ import javax.net.ssl.X509TrustManager;
 public class LogoLoader {
     private static final String TAG = "VidWaveLogo";
     private static final String HOME_URL = "https://vidwave.me/";
-    private static final String CACHE_FILE = "logo_seasonal.png";
+    private static final String CACHE_FILE = "logo_seasonal_v2.png";
     private static final long RETRY_MS = 60L * 60L * 1000L;
     private static final int MAX_HTML = 500 * 1024;
     private static final int MAX_LOGO = 600 * 1024;
@@ -90,9 +90,13 @@ public class LogoLoader {
         long last = sp.getLong("last_try", 0);
         if (!fetching && (last == 0 || now - last > RETRY_MS)) {
             fetching = true;
-            sp.edit().putLong("last_try", now).commit();
             Thread t = new Thread(new Runnable() {
                 public void run() {
+                    try {
+                        appCtx.getSharedPreferences("vidwave_logo_v2", Context.MODE_PRIVATE)
+                                .edit().putLong("last_try", System.currentTimeMillis()).commit();
+                    } catch (Throwable ignored) {
+                    }
                     Bitmap b = fetchLogo();
                     fetching = false;
                     if (b == null) return;
@@ -127,7 +131,33 @@ public class LogoLoader {
 
     private static Bitmap decode(File f) {
         try {
-            return BitmapFactory.decodeFile(f.getAbsolutePath());
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            int sample = 1;
+            while (o.outWidth / (sample * 2) >= 400 && o.outHeight / (sample * 2) >= 100) {
+                sample *= 2;
+            }
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = sample;
+            return BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static Bitmap decodeBytes(byte[] data) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, o);
+            int sample = 1;
+            while (o.outWidth / (sample * 2) >= 400 && o.outHeight / (sample * 2) >= 100) {
+                sample *= 2;
+            }
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = sample;
+            return BitmapFactory.decodeByteArray(data, 0, data.length, o2);
         } catch (Throwable t) {
             return null;
         }
@@ -166,14 +196,116 @@ public class LogoLoader {
             if (logoUrl == null) return null;
             byte[] data = fetchBytes(logoUrl);
             if (data == null || data.length == 0) return null;
-            Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length);
+            Bitmap b = decodeBytes(data);
             if (b != null) {
                 Log.i(TAG, "seasonal logo loaded " + b.getWidth() + "x" + b.getHeight() + " from " + logoUrl);
+                b = addLeftOutline(b);
             }
             return b;
         } catch (Throwable t) {
             Log.i(TAG, "logo fetch failed: " + t);
             return null;
+        }
+    }
+
+    /**
+     * Adds a white outline around the dark letters on the left half of the
+     * logo, so they stay readable on the dark top bar. Works the same way as
+     * the outline baked into the bundled logo.png.
+     */
+    private static Bitmap addLeftOutline(Bitmap src) {
+        try {
+            int w = src.getWidth();
+            int h = src.getHeight();
+            if (w <= 0 || h <= 0) return src;
+            int[] pix = new int[w * h];
+            src.getPixels(pix, 0, w, 0, 0, w, h);
+
+            // Find where the blue box starts; everything left of it is text.
+            int split = w * 34 / 100;
+            for (int x = 0; x < w; x++) {
+                int blue = 0;
+                for (int y = 0; y < h; y++) {
+                    int c = pix[y * w + x];
+                    int a = c >>> 24;
+                    if (a > 32) {
+                        int r = (c >> 16) & 0xff;
+                        int b = c & 0xff;
+                        if (b > r + 30) blue++;
+                    }
+                }
+                if (blue > 0) {
+                    split = x;
+                    break;
+                }
+            }
+            if (split < w / 8) split = w / 8;
+
+            final int pad = 4;
+            final int r = 4;
+            int ow = w + pad * 2;
+            int oh = h + pad * 2;
+            int[] mask = new int[ow * oh];
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < split; x++) {
+                    if ((pix[y * w + x] >>> 24) > 8) {
+                        mask[(y + pad) * ow + (x + pad)] = 1;
+                    }
+                }
+            }
+            // Grow the mask by r pixels in two passes (horizontal, then vertical).
+            int[] tmp = new int[ow * oh];
+            for (int y = 0; y < oh; y++) {
+                for (int x = 0; x < ow; x++) {
+                    int v = 0;
+                    int x0 = Math.max(0, x - r);
+                    int x1 = Math.min(ow - 1, x + r);
+                    for (int k = x0; k <= x1 && v == 0; k++) {
+                        if (mask[y * ow + k] != 0) v = 1;
+                    }
+                    tmp[y * ow + x] = v;
+                }
+            }
+            int[] grow = new int[ow * oh];
+            for (int y = 0; y < oh; y++) {
+                int y0 = Math.max(0, y - r);
+                int y1 = Math.min(oh - 1, y + r);
+                for (int x = 0; x < ow; x++) {
+                    int v = 0;
+                    for (int k = y0; k <= y1 && v == 0; k++) {
+                        if (tmp[k * ow + x] != 0) v = 1;
+                    }
+                    grow[y * ow + x] = v;
+                }
+            }
+
+            int[] out = new int[ow * oh];
+            for (int y = 0; y < oh; y++) {
+                for (int x = 0; x < ow; x++) {
+                    int idx = y * ow + x;
+                    int oa = grow[idx] != 0 ? 255 : 0;
+                    int sx = x - pad;
+                    int sy = y - pad;
+                    int srcPix = 0;
+                    if (sx >= 0 && sx < w && sy >= 0 && sy < h) srcPix = pix[sy * w + sx];
+                    int sa = srcPix >>> 24;
+                    if (oa == 0) {
+                        out[idx] = srcPix;
+                    } else {
+                        int sr = (srcPix >> 16) & 0xff;
+                        int sg = (srcPix >> 8) & 0xff;
+                        int sb = srcPix & 0xff;
+                        int inv = 255 - sa;
+                        int rr = (sr * sa + 255 * inv) / 255;
+                        int rg = (sg * sa + 255 * inv) / 255;
+                        int rb = (sb * sa + 255 * inv) / 255;
+                        out[idx] = 0xFF000000 | (rr << 16) | (rg << 8) | rb;
+                    }
+                }
+            }
+            return Bitmap.createBitmap(out, ow, oh, Bitmap.Config.ARGB_8888);
+        } catch (Throwable t) {
+            return src;
         }
     }
 
@@ -279,20 +411,29 @@ public class LogoLoader {
         c.setInstanceFollowRedirects(false);
         c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) VidWave-Android/2.1");
         if (c instanceof HttpsURLConnection) {
-            try {
-                if (!customTried) {
-                    customTried = true;
-                    customFactory = buildSocketFactory(appCtx);
-                }
-                SSLSocketFactory base = customFactory;
-                if (base == null) base = ((HttpsURLConnection) c).getSSLSocketFactory();
-                if (base == null) base = (SSLSocketFactory) SSLSocketFactory.getDefault();
-                ((HttpsURLConnection) c).setSSLSocketFactory(new Tls12Factory(base));
-            } catch (Throwable ignored) {
-                // old devices without TLS 1.2: the bundled logo stays
-            }
+            configureHttps((HttpsURLConnection) c, appCtx);
         }
         return c;
+    }
+
+    /**
+     * Applies the extra root certificate and TLS 1.2 settings to HTTPS
+     * connections. Used by the logo loader and the uploader.
+     */
+    public static void configureHttps(HttpsURLConnection c, Context ctx) {
+        if (ctx != null && appCtx == null) appCtx = ctx.getApplicationContext();
+        try {
+            if (!customTried) {
+                customTried = true;
+                customFactory = buildSocketFactory(appCtx);
+            }
+            SSLSocketFactory base = customFactory;
+            if (base == null) base = c.getSSLSocketFactory();
+            if (base == null) base = (SSLSocketFactory) SSLSocketFactory.getDefault();
+            c.setSSLSocketFactory(new Tls12Factory(base));
+        } catch (Throwable ignored) {
+            // keep the default protocols and trust store
+        }
     }
 
     /**

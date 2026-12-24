@@ -37,7 +37,7 @@ public class AtomParser {
         List<XmlNode> entries = root.childrenNamed("entry");
         for (int i = 0; i < entries.size(); i++) {
             XmlNode outer = entries.get(i);
-            XmlNode inner = outer.child("entry");
+            XmlNode inner = findNestedEntry(outer);
             if (inner == null) continue;
             Video v = parseVideoNode(inner);
             String eventTitle = outer.childText("title");
@@ -60,6 +60,17 @@ public class AtomParser {
             feed.videos.add(v);
         }
         return feed;
+    }
+
+    /** Finds the video entry inside an activity entry (it can sit inside a link). */
+    private static XmlNode findNestedEntry(XmlNode node) {
+        for (int i = 0; i < node.children.size(); i++) {
+            XmlNode c = node.children.get(i);
+            if ("entry".equals(c.name)) return c;
+            XmlNode deeper = findNestedEntry(c);
+            if (deeper != null) return deeper;
+        }
+        return null;
     }
 
     /** Parses the JSON search suggestion response from /complete/search. */

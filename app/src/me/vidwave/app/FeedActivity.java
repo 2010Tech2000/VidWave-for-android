@@ -43,6 +43,8 @@ public class FeedActivity extends DrawerActivity {
     private boolean historyMode;
     private boolean eventsMode;
     private boolean authRequired = true;
+    private boolean uploadMode;
+    private boolean refreshOnResume;
     private int totalResults = -1;
     private boolean loading;
     private boolean failed;
@@ -82,6 +84,7 @@ public class FeedActivity extends DrawerActivity {
         historyMode = getIntent().getBooleanExtra(EXTRA_HISTORY, false);
         eventsMode = getIntent().getBooleanExtra(EXTRA_EVENTS, false);
         authRequired = getIntent().getBooleanExtra(EXTRA_REQUIRED, true);
+        uploadMode = "My uploads".equals(title);
         setDrawerContentView(R.layout.feed);
 
         TextView tab = Tabs.add(this, (LinearLayout) findViewById(R.id.feedTabs), title, true);
@@ -91,6 +94,14 @@ public class FeedActivity extends DrawerActivity {
             Header.addText(this, "Clear", new View.OnClickListener() {
                 public void onClick(View v) {
                     confirmClear();
+                }
+            });
+        }
+        if (uploadMode) {
+            Header.addText(this, "Upload", new View.OnClickListener() {
+                public void onClick(View v) {
+                    refreshOnResume = true;
+                    startActivity(new Intent(FeedActivity.this, UploadActivity.class));
                 }
             });
         }
@@ -143,6 +154,14 @@ public class FeedActivity extends DrawerActivity {
         super.onResume();
         if (historyMode) {
             loadHistory();
+            return;
+        }
+        if (uploadMode && refreshOnResume && Prefs.signedIn(this)) {
+            refreshOnResume = false;
+            generation++;
+            resetState();
+            hideSignIn();
+            loadPage(1);
             return;
         }
         if (authRequired && !Prefs.signedIn(this)) {

@@ -1,6 +1,8 @@
 package me.vidwave.app;
 
 import android.app.Activity;
+import android.media.AudioManager;
+import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
@@ -14,6 +16,12 @@ import android.widget.FrameLayout;
 public abstract class DrawerActivity extends Activity {
     protected DrawerHost drawerHost;
     protected Drawer drawerHelper;
+
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // Volume buttons always change the media volume in the app.
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+    }
 
     protected void setDrawerContentView(int layoutRes) {
         drawerHost = new DrawerHost(this);

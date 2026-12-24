@@ -25,12 +25,17 @@ public class Drawer {
     private final TextView accountSub;
     private final LinearLayout channelsBox;
     private final TextView channelsStatus;
+    private final TextView tagView;
     private final Button footerButton;
+
+    private static final long CHANNEL_CACHE_MS = 5L * 60L * 1000L;
 
     private int channelsGen;
     private boolean loadingChannels;
     private boolean creatorSubscribed;
     private boolean footerBusy;
+    private String channelsForUser;
+    private long channelsLoadedAt;
 
     public Drawer(final Activity activity, View root, final DrawerHost host) {
         this.activity = activity;
@@ -40,7 +45,19 @@ public class Drawer {
         accountSub = (TextView) root.findViewById(R.id.drawerAccountSub);
         channelsBox = (LinearLayout) root.findViewById(R.id.drawerChannels);
         channelsStatus = (TextView) root.findViewById(R.id.drawerChannelsStatus);
+        tagView = (TextView) root.findViewById(R.id.drawerTag);
         footerButton = (Button) root.findViewById(R.id.drawerSubButton);
+
+        if (tagView != null) {
+            tagView.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    host.closeDrawer();
+                    Intent i = new Intent(activity, ChannelActivity.class);
+                    i.putExtra(ChannelActivity.EXTRA_NAME, Subscriptions.CREATOR);
+                    activity.startActivity(i);
+                }
+            });
+        }
 
         root.findViewById(R.id.drawerAccount).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -58,6 +75,14 @@ public class Drawer {
         });
 
         LinearLayout items = (LinearLayout) root.findViewById(R.id.drawerItems);
+        addRow(items, R.drawable.ic_upload_video, "Upload video", new View.OnClickListener() {
+            public void onClick(View v) {
+                host.closeDrawer();
+                if (!(activity instanceof UploadActivity)) {
+                    activity.startActivity(new Intent(activity, UploadActivity.class));
+                }
+            }
+        });
         addRow(items, R.drawable.ic_upload, "My uploads", new View.OnClickListener() {
             public void onClick(View v) {
                 host.closeDrawer();
@@ -168,6 +193,8 @@ public class Drawer {
             avatar.setImageResource(R.drawable.avatar_default);
             channelsGen++;
             loadingChannels = false;
+            channelsForUser = null;
+            channelsLoadedAt = 0;
             creatorSubscribed = false;
             channelsBox.removeAllViews();
             channelsStatus.setText("Sign in to see your subscriptions.");
@@ -178,9 +205,19 @@ public class Drawer {
 
     /** Reloads the subscribed channels; called when the panel opens. */
     public void refreshChannels() {
+        refreshChannels(false);
+    }
+
+    private void refreshChannels(boolean force) {
         Prefs.init(activity);
         if (!Prefs.signedIn(activity)) {
             refreshAccount();
+            return;
+        }
+        final String user = Prefs.username(activity);
+        if (!force && !loadingChannels && channelsForUser != null
+                && channelsForUser.equals(user)
+                && System.currentTimeMillis() - channelsLoadedAt < CHANNEL_CACHE_MS) {
             return;
         }
         if (loadingChannels) return;
@@ -220,6 +257,8 @@ public class Drawer {
                     updateFooter();
                     return;
                 }
+                channelsForUser = user;
+                channelsLoadedAt = System.currentTimeMillis();
                 creatorSubscribed = false;
                 for (int i = 0; i < list.size(); i++) {
                     if (Subscriptions.CREATOR.equalsIgnoreCase(list.get(i).name)) {
@@ -306,7 +345,7 @@ public class Drawer {
                             ? "Subscribed to " + Subscriptions.CREATOR + "."
                             : "Unsubscribed from " + Subscriptions.CREATOR + ".", Toast.LENGTH_SHORT).show();
                     updateFooter();
-                    refreshChannels();
+                    refreshChannels(true);
                 } else if (error != null) {
                     if (error.status == 401) {
                         Prefs.clearLogin(activity);

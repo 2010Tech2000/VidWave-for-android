@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="fill_parent"
     android:layout_height="48dp"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
     android:background="@drawable/topbar"
     android:paddingLeft="4dp"
     android:paddingRight="4dp">
@@ -12,6 +10,7 @@
         android:id="@+id/headerNav"
         android:layout_width="wrap_content"
         android:layout_height="fill_parent"
+        android:layout_gravity="left|center_vertical"
         android:orientation="horizontal"
         android:gravity="center_vertical" />
 
@@ -19,7 +18,7 @@
         android:id="@+id/headerLogo"
         android:layout_width="104dp"
         android:layout_height="36dp"
-        android:layout_marginLeft="2dp"
+        android:layout_gravity="center"
         android:background="@drawable/logo_glow"
         android:paddingLeft="4dp"
         android:paddingRight="4dp"
@@ -28,15 +27,11 @@
         android:src="@drawable/logo"
         android:scaleType="fitCenter" />
 
-    <View
-        android:layout_width="0dp"
-        android:layout_height="1dp"
-        android:layout_weight="1" />
-
     <LinearLayout
         android:id="@+id/headerActions"
         android:layout_width="wrap_content"
         android:layout_height="fill_parent"
+        android:layout_gravity="right|center_vertical"
         android:orientation="horizontal"
         android:gravity="center_vertical" />
-</LinearLayout>
+</FrameLayout>

@@ -3,6 +3,8 @@ package me.vidwave.app;
 import android.app.Activity;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.AsyncTask;
+import android.os.Build;
 import android.os.Handler;
 import android.view.Gravity;
 import android.view.View;
@@ -13,6 +15,12 @@ import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.VideoView;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 /**
  * Shared video player logic. It drives the controls in res/layout/player_ui.xml
@@ -67,6 +75,8 @@ public class PlayerController {
     private long seekHoldUntil;
     private int videoW;
     private int videoH;
+    private boolean localTried;
+    private String localPath;
 
     private final Handler handler = new Handler();
 
@@ -219,6 +229,9 @@ public class PlayerController {
 
     /** Loads a video. startAt is in milliseconds. */
     public void setSource(String url, int startAt, boolean autoPlay) {
+        deleteLocalFile();
+        this.localTried = false;
+        this.localPath = null;
         this.url = url;
         this.startPos = startAt < 0 ? 0 : startAt;
         this.autoPlayOnPrepare = autoPlay;
@@ -245,7 +258,10 @@ public class PlayerController {
         playBtn.setImageResource(R.drawable.ic_play);
         setControlsVisible(true);
         handler.removeCallbacks(hider);
-        vv.setVideoURI(Uri.parse(url));
+        Uri source;
+        if (localPath != null) source = Uri.fromFile(new File(localPath));
+        else source = Uri.parse(url);
+        vv.setVideoURI(source);
         vv.requestFocus();
     }
 
@@ -298,6 +314,25 @@ public class PlayerController {
     }
 
     private void onVideoError() {
+        int pos = startPos;
+        if (prepared) {
+            try {
+                pos = vv.getCurrentPosition();
+            } catch (Throwable ignored) {
+            }
+        }
+        // Old Android versions often fail on HTTP streams. Download the file
+        // and try it from the cache once before showing an error.
+        if (!localTried && Build.VERSION.SDK_INT <= 10
+                && url != null && url.startsWith("http")) {
+            localTried = true;
+            downloadAndPlay(pos);
+            return;
+        }
+        showPlaybackError();
+    }
+
+    private void showPlaybackError() {
         prepared = false;
         wantPlaying = false;
         pausedSeek = -1;
@@ -309,6 +344,107 @@ public class PlayerController {
         errorText.setText("Cannot play this video.\nCheck your connection and try again.");
         errorBox.setVisibility(View.VISIBLE);
         setControlsVisible(true);
+    }
+
+    private void downloadAndPlay(final int pos) {
+        prepared = false;
+        completed = false;
+        wantPlaying = false;
+        pausedSeek = -1;
+        pendingSeek = -1;
+        buffer.setVisibility(View.VISIBLE);
+        center.setVisibility(View.GONE);
+        errorBox.setVisibility(View.GONE);
+        handler.removeCallbacks(hider);
+        handler.removeCallbacks(ticker);
+        setControlsVisible(true);
+
+        new AsyncTask<Void, Void, String>() {
+            protected String doInBackground(Void... params) {
+                return downloadToCache();
+            }
+
+            protected void onPostExecute(String path) {
+                if (destroyed) {
+                    if (path != null) {
+                        try {
+                            new File(path).delete();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    return;
+                }
+                if (path == null) {
+                    showPlaybackError();
+                    return;
+                }
+                localPath = path;
+                startPos = pos < 0 ? 0 : pos;
+                autoPlayOnPrepare = true;
+                load();
+            }
+        }.execute();
+    }
+
+    private String downloadToCache() {
+        HttpURLConnection c = null;
+        InputStream in = null;
+        FileOutputStream out = null;
+        File target = null;
+        try {
+            target = new File(activity.getCacheDir(),
+                    "play_" + Math.abs(url.hashCode()) + ".mp4");
+            if (target.exists()) target.delete();
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(40000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", "VidWave-Android/1.0");
+            int code = c.getResponseCode();
+            if (code != 200 && code != 206) return null;
+            long expected = c.getContentLength();
+            in = c.getInputStream();
+            out = new FileOutputStream(target);
+            byte[] buf = new byte[16384];
+            int n;
+            long total = 0;
+            while ((n = in.read(buf)) > 0) {
+                if (destroyed) {
+                    target.delete();
+                    return null;
+                }
+                out.write(buf, 0, n);
+                total += n;
+            }
+            out.flush();
+            if (expected > 0 && total != expected) {
+                target.delete();
+                return null;
+            }
+            return target.getAbsolutePath();
+        } catch (Exception e) {
+            if (target != null && target.exists()) target.delete();
+            return null;
+        } finally {
+            try {
+                if (in != null) in.close();
+            } catch (Exception ignored) {
+            }
+            try {
+                if (out != null) out.close();
+            } catch (Exception ignored) {
+            }
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private void deleteLocalFile() {
+        if (localPath != null) {
+            try {
+                new File(localPath).delete();
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private void retry() {
@@ -555,6 +691,7 @@ public class PlayerController {
                 // ignore
             }
         }
+        deleteLocalFile();
     }
 
     private static String formatTime(long ms) {

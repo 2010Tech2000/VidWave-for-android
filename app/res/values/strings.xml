@@ -8,6 +8,7 @@
     <string name="channel_title">Channel</string>
     <string name="favorites_title">Favorites</string>
     <string name="playlists_title">Playlists</string>
+    <string name="upload_title">Upload video</string>
     <string name="add_channels_title">Add channels</string>
     <string name="settings_title">Settings</string>
     <string name="sign_in">Sign in</string>

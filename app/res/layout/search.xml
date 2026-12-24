@@ -58,7 +58,7 @@
         android:id="@+id/orderTabsScroll"
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
-        android:background="@color/panel"
+        android:background="@drawable/tab_strip"
         android:scrollbars="none">
 
         <LinearLayout

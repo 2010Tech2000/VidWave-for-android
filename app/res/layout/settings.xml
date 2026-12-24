@@ -11,7 +11,7 @@
         android:id="@+id/settingsTabs"
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
-        android:background="@color/panel"
+        android:background="@drawable/tab_strip"
         android:orientation="horizontal" />
 
     <ScrollView
@@ -92,23 +92,15 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/settingsVersion"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
-                android:text="ABOUT"
-                android:textColor="@color/accent_light"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/aboutText"
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="VidWave for Android 0.5.0\nAn old style VidWave client for old Android devices."
-                android:textColor="@color/light"
-                android:textSize="13sp"
-                android:lineSpacingExtra="2dp" />
+                android:text="VidWave for Android v0.6.0 - 24 December 2026"
+                android:textColor="@color/drawer_text"
+                android:textSize="12sp"
+                android:singleLine="true"
+                android:ellipsize="end" />
 
             <LinearLayout
                 android:layout_width="fill_parent"
@@ -120,16 +112,21 @@
                 android:paddingRight="8dp"
                 android:paddingTop="8dp"
                 android:paddingBottom="8dp"
-                android:layout_marginTop="22dp">
+                android:layout_marginTop="10dp">
 
                 <TextView
+                    android:id="@+id/settingsTag"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="4dp"
                     android:text="from 2010Tech"
-                    android:textColor="@color/drawer_text"
+                    android:textColor="@color/accent_light"
                     android:textSize="13sp"
-                    android:singleLine="true" />
+                    android:textStyle="bold"
+                    android:singleLine="true"
+                    android:clickable="true" />
 
                 <Button
                     android:id="@+id/settingsSubButton"

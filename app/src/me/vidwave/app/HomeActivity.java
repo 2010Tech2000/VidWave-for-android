@@ -23,16 +23,16 @@ import java.util.List;
 public class HomeActivity extends DrawerActivity {
     public static final String EXTRA_FEED = "feedId";
     public static final String[] FEED_IDS = {
-            "most_recent", "most_viewed", "top_rated",
+            "most_recent", "recently_featured", "most_viewed", "top_rated",
             "trending_videos", "most_popular", "top_favorites",
             "most_discussed", "most_responded", "most_linked",
-            "most_shared", "watch_on_mobile", "recently_featured"
+            "most_shared", "watch_on_mobile"
     };
     private static final String[] FEED_NAMES = {
-            "Most recent", "Most viewed", "Top rated",
+            "Most recent", "Featured", "Most viewed", "Top rated",
             "Trending", "Most popular", "Top favorites",
             "Most discussed", "Most responded", "Most linked",
-            "Most shared", "Mobile", "Featured"
+            "Most shared", "Mobile"
     };
     private static final int PAGE_SIZE = 20;
     private static final int MENU_REFRESH = 1;

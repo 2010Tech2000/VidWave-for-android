@@ -337,7 +337,7 @@ public class VideoActivity extends DrawerActivity {
         String title = "";
         if (video != null) {
             url = video.playUrl;
-            if (Build.VERSION.SDK_INT <= 8 && video.playUrlCompat != null
+            if (Build.VERSION.SDK_INT <= 10 && video.playUrlCompat != null
                     && video.playUrlCompat.length() > 0) {
                 url = video.playUrlCompat;
             }

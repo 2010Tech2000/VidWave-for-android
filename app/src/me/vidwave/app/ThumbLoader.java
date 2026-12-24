@@ -21,7 +21,7 @@ import java.util.concurrent.Executors;
  * Loads thumbnails off the UI thread, with a small memory cache and a disk cache.
  */
 public class ThumbLoader {
-    private static final int MAX_MEM = 16;
+    private static final int MAX_MEM = 24;
 
     private static final Map<String, Bitmap> memCache =
             new LinkedHashMap<String, Bitmap>(MAX_MEM, 0.75f, true) {
@@ -55,6 +55,8 @@ public class ThumbLoader {
             else view.setImageDrawable(null);
             return;
         }
+        Object oldTag = view.getTag();
+        if (url.equals(oldTag) && view.getDrawable() != null) return;
         view.setTag(url);
         Bitmap cached;
         synchronized (memCache) {
@@ -161,6 +163,9 @@ public class ThumbLoader {
         }
         BitmapFactory.Options o2 = new BitmapFactory.Options();
         o2.inSampleSize = sample;
+        // RGB_565 halves the memory and speeds up drawing on old devices.
+        o2.inPreferredConfig = Bitmap.Config.RGB_565;
+        o2.inDither = false;
         return BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
     }
 

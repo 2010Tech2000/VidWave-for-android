@@ -1,7 +1,6 @@
 package me.vidwave.app;
 
 import android.content.Context;
-import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.view.MotionEvent;
 import android.view.View;
@@ -10,28 +9,38 @@ import android.widget.FrameLayout;
 
 /**
  * Root container that holds the screen content and a left side panel.
- * The panel follows the finger from the left edge (drag) and slides the
- * content a little with it. Works from Android 1.5 (no translation APIs).
+ * Works from Android 1.5 (no translation APIs).
+ *
+ * The drawer is positioned only in onLayout and by its own layout() call, never
+ * with offsetLeftAndRight(). That keeps the panel and its hit box in the same
+ * place on old Android versions. Touches are routed by hand so the page behind
+ * the panel never gets them while the panel is visible.
  */
 public class DrawerHost extends FrameLayout {
-    private static final int ANIM_MS = 220;
+    private static final int ANIM_MS = 170;
 
-    private View content;
+    private static final int ROUTE_NONE = 0;
+    private static final int ROUTE_CONTENT = 1;
+    private static final int ROUTE_DRAWER = 2;
+    private static final int ROUTE_BACKDROP = 3;
+    private static final int ROUTE_DRAG = 4;
+    private static final int ROUTE_IGNORE = 5;
+
     private View drawer;
-    private View scrim;
-    private final ColorDrawable scrimColor = new ColorDrawable(0xFF000000);
+    private View shadow;
     private int width;
-    private int parallax;
+    private int shadowWidth;
     private int edge;
     private int touchSlop;
 
     private int drawerLeft;
-    private int contentLeft = 0;
-    private boolean tracking;
+    private int startLeft;
+    private int route;
     private boolean edgeCandidate;
     private boolean moved;
     private boolean openNotified;
     private float downX;
+    private float downY;
     private float startX;
     private long downTime;
     private Runnable openListener;
@@ -55,30 +64,32 @@ public class DrawerHost extends FrameLayout {
             }
             float p = 1f - (1f - t) * (1f - t) * (1f - t);
             setOffset(animFrom + (int) ((animTo - animFrom) * p));
-            handler.postDelayed(this, 24);
+            handler.postDelayed(this, 16);
         }
     };
 
     public DrawerHost(Context context) {
         super(context);
         touchSlop = ViewConfiguration.get(context).getTouchSlop();
-        setBackgroundColor(0xFF000000);
+        shadowWidth = Util.dp(context, 18);
     }
 
     /** Call after the content view and the drawer view have been added. */
     public void setup(View drawerView, int drawerWidth) {
         drawer = drawerView;
         width = drawerWidth;
-        content = getChildAt(0);
-        scrimColor.setAlpha(0);
-        scrim = new View(getContext());
-        scrim.setBackgroundDrawable(scrimColor);
-        scrim.setVisibility(View.GONE);
-        addView(scrim, 1, new LayoutParams(LayoutParams.FILL_PARENT, LayoutParams.FILL_PARENT));
         drawerLeft = -width;
-        contentLeft = 0;
+        drawer.setVisibility(View.INVISIBLE);
         edge = Util.dp(getContext(), 24);
-        parallax = 0;
+
+        // A soft shadow sits between the page and the panel. It is added before
+        // the drawer so the panel is drawn on top of it.
+        shadow = new View(getContext());
+        shadow.setBackgroundResource(R.drawable.drawer_shadow);
+        shadow.setVisibility(View.INVISIBLE);
+        int index = indexOfChild(drawer);
+        if (index < 0) index = getChildCount();
+        addView(shadow, index, new LayoutParams(shadowWidth, LayoutParams.FILL_PARENT));
         requestLayout();
     }
 
@@ -89,7 +100,6 @@ public class DrawerHost extends FrameLayout {
     public void openDrawer() {
         if (drawer == null) return;
         cancelAnim();
-        notifyOpen();
         animateTo(0);
     }
 
@@ -126,135 +136,224 @@ public class DrawerHost extends FrameLayout {
         animDur = Math.max(90, ANIM_MS * dist / Math.max(1, width));
         animStart = System.currentTimeMillis();
         animating = true;
-        handler.postDelayed(animStep, 24);
+        handler.postDelayed(animStep, 16);
     }
 
     private void setOffset(int left) {
         if (drawer == null) return;
         if (left < -width) left = -width;
         if (left > 0) left = 0;
-        drawerLeft = left;
-        int dx = drawerLeft - drawer.getLeft();
-        if (dx != 0) drawer.offsetLeftAndRight(dx);
-        int covered = left + width;
-        int targetContent = width > 0 ? (int) ((long) covered * parallax / width) : 0;
-        int cdx = targetContent - content.getLeft();
-        if (cdx != 0) content.offsetLeftAndRight(cdx);
-        float f = width > 0 ? covered / (float) width : 0f;
-        if (f > 0f) {
-            int a = (int) (f * 140);
-            if (Math.abs(a - scrimColor.getAlpha()) > 4) scrimColor.setAlpha(a);
-            if (scrim.getVisibility() != View.VISIBLE) scrim.setVisibility(View.VISIBLE);
-        } else {
-            if (scrim.getVisibility() != View.GONE) scrim.setVisibility(View.GONE);
-            scrimColor.setAlpha(0);
+        int old = drawerLeft;
+        boolean shown = left > -width;
+        int wantVis = shown ? View.VISIBLE : View.INVISIBLE;
+        if (left == old && drawer.getVisibility() == wantVis) {
+            if (left == 0) notifyOpen();
+            return;
         }
-        if (left <= -width) openNotified = false;
+        drawerLeft = left;
+        if (drawer.getVisibility() != wantVis) drawer.setVisibility(wantVis);
+        positionDrawer();
+        int h = getHeight();
+        if (h > 0) {
+            invalidate(old, 0, old + width + shadowWidth, h);
+            invalidate(left, 0, left + width + shadowWidth, h);
+        } else {
+            invalidate();
+        }
+        if (left == 0) {
+            notifyOpen();
+        } else if (left <= -width) {
+            openNotified = false;
+        }
+    }
+
+    private void positionDrawer() {
+        if (drawer == null) return;
+        int h = getHeight();
+        if (h <= 0) {
+            requestLayout();
+            return;
+        }
+        int l = drawerLeft;
+        drawer.layout(l, 0, l + width, h);
+        if (shadow != null) {
+            int vis = drawerLeft > -width ? View.VISIBLE : View.INVISIBLE;
+            if (shadow.getVisibility() != vis) shadow.setVisibility(vis);
+            int s = l + width;
+            shadow.layout(s, 0, s + shadowWidth, h);
+        }
     }
 
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        super.onLayout(changed, left, top, right, bottom);
-        if (drawer == null || content == null) return;
-        int dx = drawerLeft - drawer.getLeft();
-        if (dx != 0) drawer.offsetLeftAndRight(dx);
-        int cdx = contentLeft - content.getLeft();
-        if (cdx != 0) content.offsetLeftAndRight(cdx);
+        int w = right - left;
+        int h = bottom - top;
+        int count = getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = getChildAt(i);
+            if (child == drawer) {
+                child.layout(drawerLeft, 0, drawerLeft + width, h);
+            } else if (child == shadow) {
+                int s = drawerLeft + width;
+                child.layout(s, 0, s + shadowWidth, h);
+            } else {
+                child.layout(0, 0, w, h);
+            }
+        }
     }
 
-    public boolean onInterceptTouchEvent(MotionEvent ev) {
-        if (drawer == null || width <= 0) return false;
-        int action = ev.getAction();
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (drawer == null || width <= 0) return super.dispatchTouchEvent(ev);
+        int action = ev.getAction() & MotionEvent.ACTION_MASK;
         float x = ev.getX();
+        float y = ev.getY();
+
         if (action == MotionEvent.ACTION_DOWN) {
-            tracking = false;
+            route = ROUTE_NONE;
             edgeCandidate = false;
             moved = false;
             startX = x;
             downX = x;
-            downTime = ev.getEventTime();
-            if (drawerLeft > -width) {
-                // Open or partly open: touches outside the panel drag it or close it.
-                if (x > drawer.getRight()) {
-                    tracking = true;
-                    startLeft = drawerLeft;
-                    cancelAnim();
-                    return true;
-                }
-                return false;
-            }
-            if (x >= 0 && x <= edge) {
-                // Wait for a sideways drag before taking the touch, so taps on
-                // buttons near the left edge still reach the content.
-                edgeCandidate = true;
-                startLeft = drawerLeft;
-            }
-            return false;
-        }
-        if (action == MotionEvent.ACTION_MOVE && edgeCandidate && !tracking) {
-            float dx = x - startX;
-            if (Math.abs(dx) > touchSlop) {
-                edgeCandidate = false;
-                if (dx > 0) {
-                    tracking = true;
-                    moved = true;
-                    cancelAnim();
-                    return true;
-                }
-            }
-        }
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            edgeCandidate = false;
-        }
-        return false;
-    }
-
-    private int startLeft;
-
-    public boolean onTouchEvent(MotionEvent ev) {
-        if (!tracking) return super.onTouchEvent(ev);
-        float x = ev.getX();
-        int action = ev.getAction();
-        if (action == MotionEvent.ACTION_DOWN) {
-            startX = x;
-            downX = x;
+            downY = y;
             downTime = ev.getEventTime();
             startLeft = drawerLeft;
-            moved = false;
-            return true;
-        }
-        if (action == MotionEvent.ACTION_MOVE) {
-            float dx = x - startX;
-            if (!moved && Math.abs(dx) > touchSlop) moved = true;
-            if (moved) {
-                int nl = startLeft + (int) dx;
-                if (nl < -width) nl = -width;
-                if (nl > 0) nl = 0;
-                setOffset(nl);
-                if (nl > -width * 3 / 4) notifyOpen();
-            }
-            return true;
-        }
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            tracking = false;
-            if (!moved) {
-                if (startLeft > -width) animateTo(-width);
+            if (animating) {
+                // Let the running animation finish. Do not leave the panel half open.
+                route = ROUTE_IGNORE;
                 return true;
             }
-            long dt = ev.getEventTime() - downTime;
-            float vx = dt > 0 ? (x - downX) / (float) dt : 0f;
-            int target;
-            if (vx > 0.35f) target = 0;
-            else if (vx < -0.35f) target = -width;
-            else target = drawerLeft > -width / 2 ? 0 : -width;
-            if (target == 0) notifyOpen();
-            animateTo(target);
+            if (drawerLeft > -width) {
+                if (x < drawerLeft + width) {
+                    route = ROUTE_DRAWER;
+                    sendToDrawer(ev);
+                } else {
+                    route = ROUTE_BACKDROP;
+                }
+                return true;
+            }
+            route = ROUTE_CONTENT;
+            if (x <= edge) edgeCandidate = true;
+            return super.dispatchTouchEvent(ev);
+        }
+
+        if (route == ROUTE_IGNORE) return true;
+
+        if (route == ROUTE_DRAWER) {
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = x - startX;
+                float dy = y - downY;
+                if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                    // Sideways swipe on the open panel: take over and drag it.
+                    MotionEvent cancel = MotionEvent.obtain(ev);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    sendToDrawer(cancel);
+                    cancel.recycle();
+                    route = ROUTE_DRAG;
+                    moved = true;
+                    startLeft = drawerLeft;
+                    startX = x;
+                    downX = x;
+                    downTime = ev.getEventTime();
+                    setOffset(clampLeft(startLeft + (int) dx));
+                    return true;
+                }
+                sendToDrawer(ev);
+                return true;
+            }
+            sendToDrawer(ev);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                route = ROUTE_NONE;
+            }
             return true;
         }
-        return true;
+
+        if (route == ROUTE_CONTENT) {
+            if (edgeCandidate && action == MotionEvent.ACTION_MOVE) {
+                float dx = x - startX;
+                float dy = y - downY;
+                if (Math.abs(dx) > touchSlop) {
+                    edgeCandidate = false;
+                    if (dx > 0 && Math.abs(dx) > Math.abs(dy)) {
+                        // Cancel the press on the page behind before dragging.
+                        MotionEvent cancel = MotionEvent.obtain(ev);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        route = ROUTE_DRAG;
+                        moved = true;
+                        startLeft = drawerLeft;
+                        startX = x;
+                        downX = x;
+                        downTime = ev.getEventTime();
+                        setOffset(clampLeft(startLeft + (int) dx));
+                        return true;
+                    }
+                }
+            }
+            boolean handled = super.dispatchTouchEvent(ev);
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                edgeCandidate = false;
+                route = ROUTE_NONE;
+            }
+            return handled;
+        }
+
+        if (route == ROUTE_BACKDROP || route == ROUTE_DRAG) {
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = x - startX;
+                float dy = y - downY;
+                if (!moved && Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy)) {
+                    moved = true;
+                }
+                if (moved) {
+                    int nl = startLeft + (int) dx;
+                    if (nl > 0) nl = 0;
+                    if (nl < -width) nl = -width;
+                    setOffset(nl);
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                boolean wasBackdrop = route == ROUTE_BACKDROP;
+                route = ROUTE_NONE;
+                if (!moved) {
+                    if (wasBackdrop) {
+                        // Tap outside the open panel closes it.
+                        animateTo(-width);
+                    }
+                    return true;
+                }
+                long dt = ev.getEventTime() - downTime;
+                float vx = dt > 0 ? (x - downX) / (float) dt : 0f;
+                int target;
+                if (vx > 0.35f) target = 0;
+                else if (vx < -0.35f) target = -width;
+                else target = drawerLeft > -width / 2 ? 0 : -width;
+                animateTo(target);
+                return true;
+            }
+            return true;
+        }
+
+        return super.dispatchTouchEvent(ev);
+    }
+
+    private int clampLeft(int left) {
+        if (left < -width) return -width;
+        if (left > 0) return 0;
+        return left;
+    }
+
+    private void sendToDrawer(MotionEvent ev) {
+        if (drawer == null) return;
+        float dx = drawer.getLeft();
+        ev.offsetLocation(-dx, 0);
+        drawer.dispatchTouchEvent(ev);
+        ev.offsetLocation(dx, 0);
     }
 
     protected void onDetachedFromWindow() {
         cancelAnim();
+        route = ROUTE_NONE;
         super.onDetachedFromWindow();
     }
 }
