@@ -46,6 +46,14 @@
             android:textStyle="bold" />
     </LinearLayout>
 
+    <LinearLayout
+        android:id="@+id/suggestions"
+        android:layout_width="fill_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/panel"
+        android:visibility="gone" />
+
     <HorizontalScrollView
         android:id="@+id/orderTabsScroll"
         android:layout_width="fill_parent"

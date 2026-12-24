@@ -37,6 +37,15 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/channelMeta"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/accent_light"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/summary"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"

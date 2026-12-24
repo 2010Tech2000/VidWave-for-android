@@ -28,6 +28,7 @@ public class DrawerHost extends FrameLayout {
     private int drawerLeft;
     private int contentLeft = 0;
     private boolean tracking;
+    private boolean edgeCandidate;
     private boolean moved;
     private boolean openNotified;
     private float downX;
@@ -166,6 +167,7 @@ public class DrawerHost extends FrameLayout {
         float x = ev.getX();
         if (action == MotionEvent.ACTION_DOWN) {
             tracking = false;
+            edgeCandidate = false;
             moved = false;
             startX = x;
             downX = x;
@@ -181,11 +183,27 @@ public class DrawerHost extends FrameLayout {
                 return false;
             }
             if (x >= 0 && x <= edge) {
-                tracking = true;
+                // Wait for a sideways drag before taking the touch, so taps on
+                // buttons near the left edge still reach the content.
+                edgeCandidate = true;
                 startLeft = drawerLeft;
-                cancelAnim();
-                return true;
             }
+            return false;
+        }
+        if (action == MotionEvent.ACTION_MOVE && edgeCandidate && !tracking) {
+            float dx = x - startX;
+            if (Math.abs(dx) > touchSlop) {
+                edgeCandidate = false;
+                if (dx > 0) {
+                    tracking = true;
+                    moved = true;
+                    cancelAnim();
+                    return true;
+                }
+            }
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            edgeCandidate = false;
         }
         return false;
     }

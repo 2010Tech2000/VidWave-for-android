@@ -21,6 +21,8 @@ import java.util.List;
 public class ChannelActivity extends DrawerActivity {
     public static final String EXTRA_NAME = "channelName";
     private static final int PAGE_SIZE = 20;
+    private static final int TAB_UPLOADS = 0;
+    private static final int TAB_ACTIVITY = 1;
 
     private String channelName;
     private final List<Video> videos = new ArrayList<Video>();
@@ -28,8 +30,11 @@ public class ChannelActivity extends DrawerActivity {
     private ListView list;
     private TextView footer;
     private TextView nameView;
+    private TextView metaView;
     private TextView summaryView;
     private TextView uploadsTab;
+    private TextView[] channelTabs;
+    private int activeTab = TAB_UPLOADS;
     private ImageView avatar;
     private Button subButton;
     private String canonicalName = "";
@@ -54,6 +59,7 @@ public class ChannelActivity extends DrawerActivity {
         setDrawerContentView(R.layout.channel);
 
         nameView = (TextView) findViewById(R.id.name);
+        metaView = (TextView) findViewById(R.id.channelMeta);
         summaryView = (TextView) findViewById(R.id.summary);
         avatar = (ImageView) findViewById(R.id.avatar);
         nameView.setText(channelName);
@@ -66,8 +72,20 @@ public class ChannelActivity extends DrawerActivity {
         });
         updateSubButton();
 
-        uploadsTab = Tabs.add(this, (LinearLayout) findViewById(R.id.channelTabs), "Uploads", true);
-        uploadsTab.setSelected(true);
+        LinearLayout tabBar = (LinearLayout) findViewById(R.id.channelTabs);
+        channelTabs = new TextView[2];
+        String[] tabNames = {"Uploads", "Activity"};
+        for (int i = 0; i < tabNames.length; i++) {
+            final int index = i;
+            channelTabs[i] = Tabs.add(this, tabBar, tabNames[i], true);
+            channelTabs[i].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    selectChannelTab(index);
+                }
+            });
+        }
+        Tabs.select(channelTabs, TAB_UPLOADS);
+        uploadsTab = channelTabs[TAB_UPLOADS];
 
         list = (ListView) findViewById(R.id.list);
         footer = new TextView(this);
@@ -95,6 +113,7 @@ public class ChannelActivity extends DrawerActivity {
             }
 
             public void onScroll(AbsListView view, int firstVisible, int visibleCount, int totalCount) {
+                if (activeTab != TAB_UPLOADS) return;
                 int last = firstVisible + visibleCount;
                 if (!loading && !failed && totalResults > videos.size()
                         && last >= adapter.getCount() - 3) {
@@ -108,13 +127,19 @@ public class ChannelActivity extends DrawerActivity {
     }
 
     private void loadProfile() {
-        final String path = Api.url("/feeds/api/users/" + Api.seg(channelName), "v", "2");
+        final String path = Api.url("/feeds/api/channels/" + Api.seg(channelName), "v", "2");
         new AsyncTask<Void, Void, Channel>() {
             protected Channel doInBackground(Void... params) {
                 try {
                     return AtomParser.parseChannel(Api.get(path));
                 } catch (Exception e) {
-                    return null;
+                    // Older channels may only have the users profile.
+                    try {
+                        String oldPath = Api.url("/feeds/api/users/" + Api.seg(channelName), "v", "2");
+                        return AtomParser.parseChannel(Api.get(oldPath));
+                    } catch (Exception ex) {
+                        return null;
+                    }
                 }
             }
 
@@ -123,6 +148,21 @@ public class ChannelActivity extends DrawerActivity {
                 nameView.setText(ch.title);
                 summaryView.setText(ch.summary.length() > 0 ? ch.summary : "No channel description.");
                 ThumbLoader.load(avatar, ch.avatarUrl, 144, 144);
+                StringBuilder meta = new StringBuilder();
+                if (ch.subscribers >= 0) {
+                    meta.append(Util.formatCount(ch.subscribers))
+                            .append(ch.subscribers == 1 ? " subscriber" : " subscribers");
+                }
+                if (ch.views >= 0) {
+                    if (meta.length() > 0) meta.append("  |  ");
+                    meta.append(Util.formatCount(ch.views)).append(" channel views");
+                }
+                if (meta.length() > 0) {
+                    metaView.setText(meta.toString());
+                    metaView.setVisibility(View.VISIBLE);
+                } else {
+                    metaView.setVisibility(View.GONE);
+                }
                 if (ch.uploadsCount >= 0) uploadsTab.setText("Uploads (" + ch.uploadsCount + ")");
                 if (ch.name.length() > 0) canonicalName = ch.name;
                 isSelf = Prefs.signedIn(ChannelActivity.this)
@@ -242,27 +282,48 @@ public class ChannelActivity extends DrawerActivity {
         }.execute();
     }
 
+    private void selectChannelTab(int index) {
+        if (index == activeTab || index < 0 || index >= channelTabs.length) return;
+        activeTab = index;
+        Tabs.select(channelTabs, index);
+        generation++;
+        loading = false;
+        failed = false;
+        totalResults = -1;
+        videos.clear();
+        adapter.notifyDataSetChanged();
+        list.setSelection(0);
+        loadPage(1);
+    }
+
     private void loadPage(int startIndex) {
         loading = true;
         failed = false;
-        footer.setText("Loading uploads...");
+        final boolean activity = activeTab == TAB_ACTIVITY;
+        footer.setText(activity ? "Loading activity..." : "Loading uploads...");
         footer.setVisibility(View.VISIBLE);
         final int gen = generation;
-        final String path = Api.url("/feeds/api/users/" + Api.seg(channelName) + "/uploads",
-                "start-index", String.valueOf(startIndex),
-                "max-results", String.valueOf(PAGE_SIZE),
-                "v", "2");
+        final String name = canonicalName.length() > 0 ? canonicalName : channelName;
+        final String path = activity
+                ? Api.url("/feeds/api/events", "author", name,
+                        "start-index", String.valueOf(startIndex),
+                        "max-results", String.valueOf(PAGE_SIZE), "v", "2")
+                : Api.url("/feeds/api/users/" + Api.seg(channelName) + "/uploads",
+                        "start-index", String.valueOf(startIndex),
+                        "max-results", String.valueOf(PAGE_SIZE), "v", "2");
         new AsyncTask<Void, Void, Feed>() {
             private ApiException error;
 
             protected Feed doInBackground(Void... params) {
                 try {
-                    return AtomParser.parseVideoFeed(Api.get(path));
+                    String xml = Api.get(path);
+                    return activity ? AtomParser.parseEventFeed(xml) : AtomParser.parseVideoFeed(xml);
                 } catch (ApiException e) {
                     error = e;
                     return null;
                 } catch (Exception e) {
-                    error = new ApiException(-1, "Could not read the uploads.");
+                    error = new ApiException(-1, activity
+                            ? "Could not read the activity." : "Could not read the uploads.");
                     return null;
                 }
             }
@@ -271,18 +332,24 @@ public class ChannelActivity extends DrawerActivity {
                 if (isFinishing() || gen != generation) return;
                 loading = false;
                 if (feed != null) {
-                    totalResults = feed.totalResults;
-                    videos.addAll(feed.videos);
+                    if (activity) {
+                        videos.addAll(feed.videos);
+                        totalResults = videos.size();
+                    } else {
+                        totalResults = feed.totalResults;
+                        videos.addAll(feed.videos);
+                    }
                     adapter.notifyDataSetChanged();
                     if (videos.isEmpty()) {
-                        footer.setText("No public uploads.");
+                        footer.setText(activity ? "No recent activity." : "No public uploads.");
                         footer.setVisibility(View.VISIBLE);
                     } else {
                         footer.setVisibility(View.GONE);
                     }
                 } else {
                     failed = true;
-                    String msg = error != null ? error.getMessage() : "Could not load uploads.";
+                    String msg = error != null ? error.getMessage()
+                            : (activity ? "Could not load activity." : "Could not load uploads.");
                     if (videos.isEmpty()) {
                         footer.setText(msg);
                         footer.setVisibility(View.VISIBLE);

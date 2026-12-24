@@ -1,5 +1,7 @@
 package me.vidwave.app;
 
+import org.json.JSONArray;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +24,62 @@ public class AtomParser {
             feed.videos.add(parseVideoNode(entries.get(i)));
         }
         return feed;
+    }
+
+    /** Parses an activity feed, taking the video out of each event entry. */
+    public static Feed parseEventFeed(String xml) throws Exception {
+        XmlNode root = XmlNode.parse(xml);
+        if (root == null) throw new Exception("Empty response from VidWave.");
+        if (!"feed".equals(root.name)) throw new Exception("Unexpected response from VidWave.");
+        Feed feed = new Feed();
+        feed.totalResults = parseInt(root.childText("totalResults"), 0);
+        feed.startIndex = parseInt(root.childText("startIndex"), 1);
+        List<XmlNode> entries = root.childrenNamed("entry");
+        for (int i = 0; i < entries.size(); i++) {
+            XmlNode outer = entries.get(i);
+            XmlNode inner = outer.child("entry");
+            if (inner == null) continue;
+            Video v = parseVideoNode(inner);
+            String eventTitle = outer.childText("title");
+            if (eventTitle == null || eventTitle.length() == 0) {
+                String term = "";
+                List<XmlNode> cats = outer.childrenNamed("category");
+                for (int j = 0; j < cats.size(); j++) {
+                    String scheme = cats.get(j).attr("scheme");
+                    if (scheme != null && scheme.indexOf("userevents.cat") >= 0) {
+                        term = cats.get(j).attr("term");
+                    }
+                }
+                if (term == null) term = "";
+                if (term.equals("video_favorited")) eventTitle = v.uploader + " favorited a video";
+                else if (term.equals("video_rated")) eventTitle = v.uploader + " rated a video";
+                else if (term.equals("video_commented")) eventTitle = v.uploader + " commented on a video";
+                else eventTitle = v.uploader + " uploaded a video";
+            }
+            v.activityTitle = eventTitle == null ? "" : eventTitle;
+            feed.videos.add(v);
+        }
+        return feed;
+    }
+
+    /** Parses the JSON search suggestion response from /complete/search. */
+    public static List<String> parseSuggestions(String json) {
+        List<String> out = new ArrayList<String>();
+        if (json == null) return out;
+        try {
+            JSONArray root = new JSONArray(json.trim());
+            JSONArray items = root.optJSONArray(1);
+            if (items == null) return out;
+            for (int i = 0; i < items.length(); i++) {
+                JSONArray item = items.optJSONArray(i);
+                if (item == null) continue;
+                String text = item.optString(0, "");
+                if (text.length() > 0) out.add(text);
+            }
+        } catch (Exception e) {
+            // ignore malformed suggestion replies
+        }
+        return out;
     }
 
     public static Video parseVideo(String xml) throws Exception {
@@ -70,6 +128,7 @@ public class AtomParser {
             String anyThumb = null;
             String bestPlay = null;
             String anyPlay = null;
+            String compatPlay = null;
             List<XmlNode> kids = group.children;
             for (int i = 0; i < kids.size(); i++) {
                 XmlNode c = kids.get(i);
@@ -86,14 +145,20 @@ public class AtomParser {
                     String type = c.attr("type");
                     if (url == null || type == null || !type.startsWith("video/")) continue;
                     if (anyPlay == null) anyPlay = url;
-                    if ("18".equals(c.attr("format")) || "true".equals(c.attr("isDefault"))) {
+                    String format = c.attr("format");
+                    if ("18".equals(format) || "true".equals(c.attr("isDefault"))) {
                         bestPlay = url;
+                    }
+                    if ("1".equals(format) || "6".equals(format) || "17".equals(format)
+                            || type.indexOf("3gpp") >= 0 || type.indexOf("h263") >= 0) {
+                        compatPlay = url;
                     }
                 }
             }
             v.thumbSmall = firstNonNull(smallThumb, anyThumb, mediumThumb, largeThumb);
             v.thumbLarge = firstNonNull(mediumThumb, largeThumb, smallThumb, anyThumb);
             v.playUrl = firstNonNull(bestPlay, anyPlay, null, null);
+            v.playUrlCompat = firstNonNull(compatPlay, v.playUrl, null, null);
         }
 
         if (v.id == null) v.id = "";
@@ -209,7 +274,10 @@ public class AtomParser {
 
     private static Channel parseChannelEntry(XmlNode node) {
         Channel ch = new Channel();
-        String name = node.childText("channelId");
+        String name = null;
+        XmlNode cid = node.child(XmlNode.YT, "channelId");
+        if (cid != null) name = cid.text.trim();
+        if (name == null || name.length() == 0) name = node.childText("channelId");
         if (name == null || name.length() == 0) {
             XmlNode u = node.child(XmlNode.YT, "username");
             if (u != null) name = u.text.trim();
@@ -261,7 +329,10 @@ public class AtomParser {
             ch.avatarUrl = Api.BASE + "/avatar/" + Api.seg(ch.name) + ".jpg";
         }
         XmlNode stat = node.child(XmlNode.YT, "channelStatistics");
-        if (stat != null) ch.subscribers = parseLong(stat.attr("subscriberCount"), -1);
+        if (stat != null) {
+            ch.subscribers = parseLong(stat.attr("subscriberCount"), -1);
+            ch.views = parseLong(stat.attr("viewCount"), -1);
+        }
 
         List<XmlNode> links = node.childrenNamed("feedLink");
         for (int i = 0; i < links.size(); i++) {

@@ -59,7 +59,10 @@ public class VideoAdapter extends BaseAdapter {
 
         Video v = items.get(position);
         h.title.setText(v.title);
-        if (v.uploader.length() > 0) {
+        if (v.activityTitle.length() > 0) {
+            h.uploader.setText(v.activityTitle);
+            h.uploader.setVisibility(View.VISIBLE);
+        } else if (v.uploader.length() > 0) {
             h.uploader.setText("by " + v.uploader);
             h.uploader.setVisibility(View.VISIBLE);
         } else {

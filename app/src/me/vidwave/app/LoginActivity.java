@@ -1,6 +1,5 @@
 package me.vidwave.app;
 
-import android.app.Activity;
 import android.os.AsyncTask;
 import android.os.Bundle;
 import android.view.View;
@@ -9,7 +8,7 @@ import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
-public class LoginActivity extends Activity {
+public class LoginActivity extends DrawerActivity {
     private EditText userInput;
     private EditText passInput;
     private Button signInButton;
@@ -18,8 +17,7 @@ public class LoginActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Prefs.init(this);
-        setContentView(R.layout.login);
-        LogoLoader.load(this);
+        setDrawerContentView(R.layout.login);
 
         userInput = (EditText) findViewById(R.id.user);
         passInput = (EditText) findViewById(R.id.pass);

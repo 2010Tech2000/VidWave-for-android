@@ -28,6 +28,10 @@ public class PlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.player);
+        try {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        } catch (Throwable ignored) {
+        }
         lastOrientation = getResources().getConfiguration().orientation;
 
         String url = getIntent().getStringExtra(EXTRA_URL);

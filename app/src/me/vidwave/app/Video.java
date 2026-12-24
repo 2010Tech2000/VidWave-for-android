@@ -7,6 +7,8 @@ public class Video {
     public String description = "";
     public String category = "";
     public String playUrl;
+    public String playUrlCompat;
+    public String activityTitle = "";
     public String thumbSmall;
     public String thumbLarge;
     public String published = "";

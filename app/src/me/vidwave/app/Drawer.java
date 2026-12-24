@@ -115,6 +115,12 @@ public class Drawer {
                 FeedActivity.start(activity, "Subscriptions", "/feeds/api/users/default/newsubscriptionvideos");
             }
         });
+        addRow(sections, R.drawable.ic_history, "Activity", new View.OnClickListener() {
+            public void onClick(View v) {
+                host.closeDrawer();
+                FeedActivity.startEvents(activity, "Activity", "/feeds/api/users/default/events", true);
+            }
+        });
 
         footerButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {

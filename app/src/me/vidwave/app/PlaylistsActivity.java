@@ -1,5 +1,7 @@
 package me.vidwave.app;
 
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.AsyncTask;
 import android.os.Bundle;
@@ -9,9 +11,11 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +38,15 @@ public class PlaylistsActivity extends DrawerActivity {
 
         TextView tab = Tabs.add(this, (LinearLayout) findViewById(R.id.playlistTabs), "Playlists", true);
         tab.setSelected(true);
+        Header.addText(this, "New", new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!Prefs.signedIn(PlaylistsActivity.this)) {
+                    startActivity(new Intent(PlaylistsActivity.this, LoginActivity.class));
+                } else {
+                    promptNewPlaylist();
+                }
+            }
+        });
 
         status = (TextView) findViewById(R.id.status);
         signInButton = (Button) findViewById(R.id.signInButton);
@@ -55,6 +68,116 @@ public class PlaylistsActivity extends DrawerActivity {
                 }
             }
         });
+        list.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
+                if (position < items.size()) confirmDelete(items.get(position));
+                return true;
+            }
+        });
+    }
+
+    private void promptNewPlaylist() {
+        final EditText input = new EditText(this);
+        input.setHint("Playlist name");
+        input.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("New playlist")
+                .setView(input)
+                .setPositiveButton("Create", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        String name = input.getText().toString().trim();
+                        if (name.length() > 0) createPlaylist(name);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void createPlaylist(final String name) {
+        final String xml = "<entry xmlns=\"" + XmlNode.ATOM + "\"><title>" + Util.esc(name)
+                + "</title><summary></summary></entry>";
+        new AsyncTask<Void, Void, String>() {
+            private ApiException error;
+
+            protected String doInBackground(Void... params) {
+                try {
+                    return Api.post("/feeds/api/users/default/playlists", xml);
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(String result) {
+                if (isFinishing()) return;
+                if (result != null) {
+                    Toast.makeText(PlaylistsActivity.this, "Playlist created.", Toast.LENGTH_SHORT).show();
+                    loaded = false;
+                    generation++;
+                    load();
+                } else {
+                    showError(error, "Could not create the playlist.");
+                }
+            }
+        }.execute();
+    }
+
+    private void confirmDelete(final Playlist p) {
+        new AlertDialog.Builder(this)
+                .setTitle("Delete playlist")
+                .setMessage("Delete \"" + p.title + "\"? The videos stay on VidWave.")
+                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        deletePlaylist(p);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void deletePlaylist(final Playlist p) {
+        final String path = "/feeds/api/users/default/playlists/" + Api.seg(p.id);
+        new AsyncTask<Void, Void, String>() {
+            private ApiException error;
+
+            protected String doInBackground(Void... params) {
+                try {
+                    return Api.delete(path);
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(String result) {
+                if (isFinishing()) return;
+                if (result != null) {
+                    items.remove(p);
+                    adapter.notifyDataSetChanged();
+                    Toast.makeText(PlaylistsActivity.this, "Playlist deleted.", Toast.LENGTH_SHORT).show();
+                    if (items.isEmpty()) {
+                        status.setText("No playlists yet.");
+                        status.setVisibility(View.VISIBLE);
+                        list.setVisibility(View.GONE);
+                    }
+                } else {
+                    showError(error, "Could not delete the playlist.");
+                }
+            }
+        }.execute();
+    }
+
+    private void showError(ApiException error, String fallback) {
+        if (error != null && error.status == 401) {
+            Prefs.clearLogin(PlaylistsActivity.this);
+            items.clear();
+            adapter.notifyDataSetChanged();
+            showSignIn("Your sign-in expired. Sign in again.");
+            Toast.makeText(PlaylistsActivity.this, "Your sign-in expired. Sign in again.", Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(PlaylistsActivity.this, error != null ? error.getMessage() : fallback,
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     protected void onResume() {

@@ -7,6 +7,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.AsyncTask;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -28,7 +29,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 
-public class VideoActivity extends Activity {
+public class VideoActivity extends DrawerActivity {
     public static final String EXTRA_ID = "videoId";
     private static final int TAB_INFO = 0;
     private static final int TAB_RELATED = 1;
@@ -97,8 +98,7 @@ public class VideoActivity extends Activity {
         }
         Prefs.init(this);
         ThumbLoader.init(this);
-        setContentView(R.layout.video);
-        LogoLoader.load(this);
+        setDrawerContentView(R.layout.video);
 
         infoPanel = findViewById(R.id.infoPanel);
         infoStatus = (TextView) findViewById(R.id.infoStatus);
@@ -121,10 +121,6 @@ public class VideoActivity extends Activity {
         player = new PlayerController(this, playerRoot, PlayerController.MODE_INLINE);
         player.setListener(new PlayerController.Listener() {
             public void onFullscreenClick(int position, boolean playing) {
-                if (getResources().getConfiguration().orientation
-                        != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-                    return;
-                }
                 openFullscreen(position, playing);
             }
 
@@ -341,8 +337,13 @@ public class VideoActivity extends Activity {
         String title = "";
         if (video != null) {
             url = video.playUrl;
+            if (Build.VERSION.SDK_INT <= 8 && video.playUrlCompat != null
+                    && video.playUrlCompat.length() > 0) {
+                url = video.playUrlCompat;
+            }
             title = video.title;
             HistoryStore.add(this, video);
+            addServerHistory();
         } else {
             url = Api.BASE + "/videoplayback/" + Api.seg(videoId) + ".mp4";
         }
@@ -361,17 +362,180 @@ public class VideoActivity extends Activity {
     }
 
     private void showMoreMenu() {
-        String[] items = {"Add to favorites", "Favorites", "Refresh"};
+        String[] items = {"Add to playlist", "Add to favorites", "Remove from favorites",
+                "Favorites", "Refresh"};
         new AlertDialog.Builder(this)
                 .setTitle("More")
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dialog, int which) {
-                        if (which == 0) favorite();
-                        else if (which == 1) openFavorites();
+                        if (which == 0) addToPlaylist();
+                        else if (which == 1) favorite();
+                        else if (which == 2) unfavorite();
+                        else if (which == 3) openFavorites();
                         else refreshVideo();
                     }
                 })
                 .show();
+    }
+
+    private void addServerHistory() {
+        if (!Prefs.signedIn(this)) return;
+        final String xml = "<entry xmlns=\"" + XmlNode.ATOM + "\"><id>"
+                + Util.esc(videoId) + "</id></entry>";
+        new AsyncTask<Void, Void, String>() {
+            protected String doInBackground(Void... params) {
+                try {
+                    return Api.post("/feeds/api/users/default/watch_history", xml);
+                } catch (ApiException e) {
+                    return null;
+                }
+            }
+        }.execute();
+    }
+
+    private void addToPlaylist() {
+        if (!Prefs.signedIn(this)) {
+            promptSignIn("Sign in to use playlists.");
+            return;
+        }
+        final String path = Api.url("/feeds/api/users/default/playlists",
+                "start-index", "1", "max-results", "50", "v", "2");
+        new AsyncTask<Void, Void, List<Playlist>>() {
+            private ApiException error;
+
+            protected List<Playlist> doInBackground(Void... params) {
+                try {
+                    return AtomParser.parsePlaylistFeed(Api.get(path));
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                } catch (Exception e) {
+                    error = new ApiException(-1, "Could not read your playlists.");
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(final List<Playlist> list) {
+                if (isFinishing()) return;
+                if (list == null) {
+                    showError(error, "Could not load playlists.");
+                    return;
+                }
+                final String[] names = new String[list.size() + 1];
+                for (int i = 0; i < list.size(); i++) {
+                    String title = list.get(i).title;
+                    names[i] = title.length() > 0 ? title : "Untitled playlist";
+                }
+                names[list.size()] = "New playlist...";
+                new AlertDialog.Builder(VideoActivity.this)
+                        .setTitle("Add to playlist")
+                        .setItems(names, new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface dialog, int which) {
+                                if (which == list.size()) {
+                                    promptNewPlaylist();
+                                } else {
+                                    addVideoToPlaylist(list.get(which).id);
+                                }
+                            }
+                        })
+                        .show();
+            }
+        }.execute();
+    }
+
+    private void promptNewPlaylist() {
+        final EditText input = new EditText(this);
+        input.setHint("Playlist name");
+        input.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("New playlist")
+                .setView(input)
+                .setPositiveButton("Create", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        String name = input.getText().toString().trim();
+                        if (name.length() > 0) createPlaylist(name);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void createPlaylist(final String name) {
+        String xml = "<entry xmlns=\"" + XmlNode.ATOM + "\"><title>" + Util.esc(name)
+                + "</title><summary></summary></entry>";
+        new AsyncTask<Void, Void, List<Playlist>>() {
+            private ApiException error;
+
+            protected List<Playlist> doInBackground(Void... params) {
+                try {
+                    return AtomParser.parsePlaylistFeed(Api.post("/feeds/api/users/default/playlists",
+                            "<entry xmlns=\"" + XmlNode.ATOM + "\"><title>" + Util.esc(name)
+                                    + "</title><summary></summary></entry>"));
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                } catch (Exception e) {
+                    error = new ApiException(-1, "Could not create the playlist.");
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(List<Playlist> list) {
+                if (isFinishing()) return;
+                if (list == null || list.isEmpty() || list.get(0).id.length() == 0) {
+                    showError(error, "Could not create the playlist.");
+                    return;
+                }
+                addVideoToPlaylist(list.get(0).id);
+            }
+        }.execute();
+    }
+
+    private void addVideoToPlaylist(final String playlistId) {
+        String xml = "<entry xmlns=\"" + XmlNode.ATOM + "\"><id>"
+                + Util.esc(videoId) + "</id></entry>";
+        doWrite("/feeds/api/playlists/" + Api.seg(playlistId), xml,
+                "Added to playlist.", null, null);
+    }
+
+    private void unfavorite() {
+        if (!Prefs.signedIn(this)) {
+            promptSignIn("Sign in to change favorites.");
+            return;
+        }
+        final String path = "/feeds/api/users/default/favorites/" + Api.seg(videoId);
+        new AsyncTask<Void, Void, String>() {
+            private ApiException error;
+
+            protected String doInBackground(Void... params) {
+                try {
+                    return Api.delete(path);
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(String result) {
+                if (isFinishing()) return;
+                if (result != null) {
+                    Toast.makeText(VideoActivity.this, "Removed from favorites.", Toast.LENGTH_SHORT).show();
+                } else {
+                    showError(error, "Could not remove from favorites.");
+                }
+            }
+        }.execute();
+    }
+
+    private void showError(ApiException error, String fallback) {
+        if (error != null && error.status == 401) {
+            Prefs.clearLogin(VideoActivity.this);
+            Toast.makeText(VideoActivity.this, "Your sign-in expired. Sign in again.", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(VideoActivity.this, LoginActivity.class));
+        } else {
+            Toast.makeText(VideoActivity.this, error != null ? error.getMessage() : fallback,
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void openFavorites() {

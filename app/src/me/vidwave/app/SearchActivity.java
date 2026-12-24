@@ -5,9 +5,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.AsyncTask;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.view.KeyEvent;
-import android.view.View;
+import android.os.Handler;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
@@ -41,6 +42,10 @@ public class SearchActivity extends DrawerActivity {
     private boolean loading;
     private boolean failed;
     private int generation;
+    private LinearLayout suggestionsBox;
+    private final Handler handler = new Handler();
+    private Runnable suggestionTask;
+    private int suggestionGen;
 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -49,6 +54,18 @@ public class SearchActivity extends DrawerActivity {
         setDrawerContentView(R.layout.search);
 
         queryInput = (EditText) findViewById(R.id.query);
+        suggestionsBox = (LinearLayout) findViewById(R.id.suggestions);
+        queryInput.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                onQueryChanged(s != null ? s.toString() : "");
+            }
+
+            public void afterTextChanged(Editable s) {
+            }
+        });
         queryInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
                 if (actionId == EditorInfo.IME_ACTION_SEARCH
@@ -136,8 +153,86 @@ public class SearchActivity extends DrawerActivity {
         }
         InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(queryInput.getWindowToken(), 0);
+        hideSuggestions();
         query = q;
         loadFirst();
+    }
+
+    private void onQueryChanged(String text) {
+        final String q = text.trim();
+        suggestionGen++;
+        if (suggestionTask != null) handler.removeCallbacks(suggestionTask);
+        suggestionTask = null;
+        if (q.length() < 2) {
+            hideSuggestions();
+            return;
+        }
+        final int gen = suggestionGen;
+        suggestionTask = new Runnable() {
+            public void run() {
+                fetchSuggestions(q, gen);
+            }
+        };
+        handler.postDelayed(suggestionTask, 250);
+    }
+
+    private void fetchSuggestions(final String q, final int gen) {
+        final String url = Api.url("/complete/search", "q", q);
+        new AsyncTask<Void, Void, List<String>>() {
+            protected List<String> doInBackground(Void... params) {
+                try {
+                    return AtomParser.parseSuggestions(Api.get(url));
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(List<String> list) {
+                if (isFinishing() || gen != suggestionGen) return;
+                if (list == null || list.isEmpty() || !queryInput.hasFocus()) {
+                    hideSuggestions();
+                    return;
+                }
+                showSuggestions(list);
+            }
+        }.execute();
+    }
+
+    private void showSuggestions(List<String> list) {
+        suggestionsBox.removeAllViews();
+        int max = Math.min(6, list.size());
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (int i = 0; i < max; i++) {
+            final String text = list.get(i);
+            TextView tv = new TextView(this);
+            tv.setText(text);
+            tv.setTextColor(getResources().getColor(R.color.text));
+            tv.setTextSize(14);
+            tv.setSingleLine(true);
+            tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tv.setPadding(Util.dp(this, 12), Util.dp(this, 9), Util.dp(this, 12), Util.dp(this, 9));
+            tv.setBackgroundResource(R.drawable.row_selector);
+            tv.setClickable(true);
+            tv.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    queryInput.setText(text);
+                    queryInput.setSelection(text.length());
+                    hideSuggestions();
+                    query = text;
+                    loadFirst();
+                }
+            });
+            suggestionsBox.addView(tv);
+        }
+        suggestionsBox.setVisibility(View.VISIBLE);
+    }
+
+    private void hideSuggestions() {
+        suggestionGen++;
+        if (suggestionTask != null) handler.removeCallbacks(suggestionTask);
+        suggestionTask = null;
+        suggestionsBox.setVisibility(View.GONE);
+        suggestionsBox.removeAllViews();
     }
 
     private void loadFirst() {
