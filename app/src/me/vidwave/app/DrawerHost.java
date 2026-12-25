@@ -93,6 +93,14 @@ public class DrawerHost extends FrameLayout {
         requestLayout();
     }
 
+    /** Adds a view over the page content, below the side panel. */
+    public void addOverlay(View v) {
+        int index = shadow != null ? indexOfChild(shadow) : indexOfChild(drawer);
+        if (index < 0) index = getChildCount();
+        addView(v, index, new LayoutParams(LayoutParams.FILL_PARENT, LayoutParams.FILL_PARENT));
+        requestLayout();
+    }
+
     public void setOnOpenListener(Runnable listener) {
         openListener = listener;
     }

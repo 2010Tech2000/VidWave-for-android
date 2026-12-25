@@ -189,8 +189,10 @@ public class PlaylistsActivity extends DrawerActivity {
             items.clear();
             adapter.notifyDataSetChanged();
             showSignIn("Sign in to see your playlists.");
+            showLoginGate("You must log in to see your playlists.");
             return;
         }
+        hideLoginGate();
         signInButton.setVisibility(View.GONE);
         if (!loaded && !loading) {
             generation++;

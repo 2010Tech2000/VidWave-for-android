@@ -9,6 +9,8 @@ import android.os.Handler;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -33,6 +35,7 @@ public class PlayerController {
     private static final int TICK = 250;
     private static final int HIDE_DELAY = 3500;
     private static final int SEEK_HOLD = 1300;
+    private static final int FADE_MS = 180;
 
     public interface Listener {
         void onFullscreenClick(int position, boolean playing);
@@ -50,6 +53,7 @@ public class PlayerController {
     private final View center;
     private final View errorBox;
     private final ImageButton playBtn;
+    private final ImageButton barPlayBtn;
     private final ImageButton fullBtn;
     private final ImageButton backBtn;
     private final SeekBar seek;
@@ -70,6 +74,7 @@ public class PlayerController {
     private boolean seeking;
     private boolean destroyed;
     private boolean controlsVisible = true;
+    private int fadeGen;
     private boolean wasPlaying;
     private int pausedSeek = -1;
     private int pendingSeek = -1;
@@ -106,6 +111,7 @@ public class PlayerController {
         center = root.findViewById(R.id.playerCenter);
         errorBox = root.findViewById(R.id.playerError);
         playBtn = (ImageButton) root.findViewById(R.id.playerPlay);
+        barPlayBtn = (ImageButton) root.findViewById(R.id.playerBarPlay);
         fullBtn = (ImageButton) root.findViewById(R.id.playerFull);
         backBtn = (ImageButton) root.findViewById(R.id.playerBack);
         seek = (SeekBar) root.findViewById(R.id.playerSeek);
@@ -139,6 +145,11 @@ public class PlayerController {
             }
         });
         playBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                togglePlay();
+            }
+        });
+        barPlayBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 togglePlay();
             }
@@ -276,6 +287,7 @@ public class PlayerController {
         posView.setText(formatTime(startPos));
         durView.setText("0:00");
         playBtn.setImageResource(R.drawable.ic_play);
+        barPlayBtn.setImageResource(R.drawable.ic_play);
         setControlsVisible(true);
         handler.removeCallbacks(hider);
         Uri source;
@@ -330,6 +342,7 @@ public class PlayerController {
             seek.setSecondaryProgress(1000);
         }
         playBtn.setImageResource(R.drawable.ic_play);
+        barPlayBtn.setImageResource(R.drawable.ic_play);
         setControlsVisible(true);
     }
 
@@ -476,13 +489,60 @@ public class PlayerController {
 
     private void setControlsVisible(boolean visible) {
         controlsVisible = visible;
-        int vis = visible ? View.VISIBLE : View.GONE;
-        bottom.setVisibility(vis);
-        if (mode == MODE_FULLSCREEN) top.setVisibility(vis);
-        else top.setVisibility(View.GONE);
-        boolean showCenter = visible && prepared && errorBox.getVisibility() != View.VISIBLE;
-        center.setVisibility(showCenter ? View.VISIBLE : View.GONE);
-        if (!visible) handler.removeCallbacks(hider);
+        final int gen = ++fadeGen;
+        if (visible) {
+            fadeIn(bottom);
+            if (mode == MODE_FULLSCREEN) {
+                fadeIn(top);
+            } else {
+                top.clearAnimation();
+                top.setVisibility(View.GONE);
+            }
+            boolean showCenter = prepared && errorBox.getVisibility() != View.VISIBLE;
+            if (showCenter) {
+                fadeIn(center);
+            } else {
+                center.clearAnimation();
+                center.setVisibility(View.GONE);
+            }
+        } else {
+            handler.removeCallbacks(hider);
+            fadeOut(bottom, gen);
+            if (top.getVisibility() == View.VISIBLE) fadeOut(top, gen);
+            if (center.getVisibility() == View.VISIBLE) fadeOut(center, gen);
+        }
+    }
+
+    private void fadeIn(View v) {
+        if (v == null) return;
+        if (v.getVisibility() == View.VISIBLE && v.getAnimation() == null) return;
+        v.clearAnimation();
+        v.setVisibility(View.VISIBLE);
+        AlphaAnimation a = new AlphaAnimation(0f, 1f);
+        a.setDuration(FADE_MS);
+        v.startAnimation(a);
+    }
+
+    private void fadeOut(final View v, final int gen) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return;
+        v.clearAnimation();
+        AlphaAnimation a = new AlphaAnimation(1f, 0f);
+        a.setDuration(FADE_MS);
+        a.setAnimationListener(new Animation.AnimationListener() {
+            public void onAnimationStart(Animation animation) {
+            }
+
+            public void onAnimationEnd(Animation animation) {
+                if (gen == fadeGen && !controlsVisible) {
+                    v.clearAnimation();
+                    v.setVisibility(View.GONE);
+                }
+            }
+
+            public void onAnimationRepeat(Animation animation) {
+            }
+        });
+        v.startAnimation(a);
     }
 
     private void scheduleHide() {
@@ -566,7 +626,9 @@ public class PlayerController {
     }
 
     private void updatePlayIcon() {
-        playBtn.setImageResource(wantPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+        int icon = wantPlaying ? R.drawable.ic_pause : R.drawable.ic_play;
+        playBtn.setImageResource(icon);
+        barPlayBtn.setImageResource(icon);
     }
 
     private void startTicker() {

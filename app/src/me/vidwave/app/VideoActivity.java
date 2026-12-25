@@ -62,6 +62,14 @@ public class VideoActivity extends DrawerActivity {
     private View uploaderRow;
     private ImageView uploaderAvatar;
     private Button uploaderButton;
+    private Button subButton;
+    private String subName = "";
+    private boolean subSubscribed;
+    private boolean subBusy;
+    private boolean subLoading;
+    private boolean subStatusLoaded;
+    private boolean subIsSelf;
+    private int subGeneration;
     private TextView descLabel;
     private TextView description;
     private int userRating;
@@ -149,6 +157,12 @@ public class VideoActivity extends DrawerActivity {
         uploaderRow = infoPanel.findViewById(R.id.uploaderRow);
         uploaderAvatar = (ImageView) infoPanel.findViewById(R.id.uploaderAvatar);
         uploaderButton = (Button) infoPanel.findViewById(R.id.uploaderButton);
+        subButton = (Button) infoPanel.findViewById(R.id.videoSubButton);
+        subButton.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                onSubClick();
+            }
+        });
         descLabel = (TextView) infoPanel.findViewById(R.id.descLabel);
         description = (TextView) infoPanel.findViewById(R.id.description);
 
@@ -544,6 +558,19 @@ public class VideoActivity extends DrawerActivity {
         super.onResume();
         Prefs.init(this);
         updateCommentInput();
+        if (subButton != null && subName.length() > 0) {
+            String user = Prefs.username(this);
+            subIsSelf = Prefs.signedIn(this) && user != null && subName.equalsIgnoreCase(user);
+            if (!Prefs.signedIn(this)) {
+                subSubscribed = false;
+                subBusy = false;
+                subLoading = false;
+                subStatusLoaded = false;
+                subGeneration++;
+            }
+            updateSubButton();
+            loadSubStatus();
+        }
         if (playerStarted && player != null) {
             player.onHostResume();
         }
@@ -887,13 +914,131 @@ public class VideoActivity extends DrawerActivity {
             };
             uploaderButton.setOnClickListener(openChannel);
             uploaderAvatar.setOnClickListener(openChannel);
+            setupSubButton(v.uploader);
         } else {
             uploaderRow.setVisibility(View.GONE);
+            subName = "";
+            updateSubButton();
         }
 
         description.setText(v.description.length() > 0 ? v.description : "No description.");
         descLabel.setVisibility(View.VISIBLE);
         description.setVisibility(View.VISIBLE);
+    }
+
+    private void setupSubButton(String name) {
+        subGeneration++;
+        subName = name == null ? "" : name;
+        subSubscribed = false;
+        subBusy = false;
+        subLoading = false;
+        subStatusLoaded = false;
+        String user = Prefs.username(this);
+        subIsSelf = Prefs.signedIn(this) && user != null && subName.equalsIgnoreCase(user);
+        updateSubButton();
+        loadSubStatus();
+    }
+
+    private void loadSubStatus() {
+        if (subButton == null || subLoading || subBusy || subIsSelf || subStatusLoaded
+                || subName.length() == 0 || !Prefs.signedIn(this)) return;
+        subLoading = true;
+        final String name = subName;
+        final int gen = subGeneration;
+        new AsyncTask<Void, Void, Boolean>() {
+            private ApiException error;
+
+            protected Boolean doInBackground(Void... params) {
+                try {
+                    return Boolean.valueOf(Subscriptions.contains(Subscriptions.loadNames(), name));
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(Boolean result) {
+                if (gen == subGeneration) subLoading = false;
+                if (isFinishing() || gen != subGeneration) return;
+                if (result != null) {
+                    subStatusLoaded = true;
+                    subSubscribed = result.booleanValue();
+                } else if (error != null && error.status == 401) {
+                    Prefs.clearLogin(VideoActivity.this);
+                }
+                updateSubButton();
+            }
+        }.execute();
+    }
+
+    private void updateSubButton() {
+        if (subButton == null) return;
+        if (subName.length() == 0 || subIsSelf) {
+            subButton.setVisibility(View.GONE);
+            return;
+        }
+        subButton.setVisibility(View.VISIBLE);
+        if (subBusy) {
+            subButton.setText("...");
+            return;
+        }
+        if (Prefs.signedIn(this) && subSubscribed) {
+            subButton.setText("Subscribed");
+            subButton.setTextColor(0xFFFFFFFF);
+            subButton.setBackgroundResource(R.drawable.btn);
+        } else {
+            subButton.setText("Subscribe");
+            subButton.setTextColor(0xFF994700);
+            subButton.setBackgroundResource(R.drawable.btn_yellow);
+        }
+    }
+
+    private void onSubClick() {
+        Prefs.init(this);
+        if (!Prefs.signedIn(this)) {
+            Toast.makeText(this, "Log in to subscribe to channels.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (subIsSelf || subBusy || subName.length() == 0) return;
+        final boolean subscribe = !subSubscribed;
+        final String name = subName;
+        final int gen = subGeneration;
+        subBusy = true;
+        updateSubButton();
+        new AsyncTask<Void, Void, String>() {
+            private ApiException error;
+
+            protected String doInBackground(Void... params) {
+                try {
+                    if (subscribe) Subscriptions.subscribe(name);
+                    else Subscriptions.unsubscribe(name);
+                    return "ok";
+                } catch (ApiException e) {
+                    error = e;
+                    return null;
+                }
+            }
+
+            protected void onPostExecute(String result) {
+                if (isFinishing() || gen != subGeneration) return;
+                subBusy = false;
+                subStatusLoaded = true;
+                if (result != null) {
+                    subSubscribed = subscribe;
+                    Toast.makeText(VideoActivity.this,
+                            subscribe ? "Subscribed." : "Unsubscribed.", Toast.LENGTH_SHORT).show();
+                } else if (error != null) {
+                    if (error.status == 401) {
+                        Prefs.clearLogin(VideoActivity.this);
+                        Toast.makeText(VideoActivity.this,
+                                "Your sign-in expired. Sign in again.", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(VideoActivity.this, error.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }
+                updateSubButton();
+            }
+        }.execute();
     }
 
     private void updateStars() {

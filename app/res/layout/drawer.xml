@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="280dp"
     android:layout_height="fill_parent"
-    android:orientation="vertical"
     android:background="@drawable/drawer_bg">
+
+    <LinearLayout
+        android:layout_width="fill_parent"
+        android:layout_height="fill_parent"
+        android:orientation="vertical">
 
     <ScrollView
         android:layout_width="fill_parent"
@@ -166,4 +170,11 @@
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
-</LinearLayout>
+    </LinearLayout>
+
+    <View
+        android:layout_width="3dp"
+        android:layout_height="fill_parent"
+        android:layout_gravity="right"
+        android:background="#FFA0A0A0" />
+</FrameLayout>

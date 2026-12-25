@@ -155,7 +155,10 @@ public class UploadActivity extends DrawerActivity {
 
     protected void onResume() {
         super.onResume();
+        Prefs.init(this);
         updateAccount();
+        if (Prefs.signedIn(this)) hideLoginGate();
+        else showLoginGate("You must log in to upload videos.");
     }
 
     private void updateAccount() {

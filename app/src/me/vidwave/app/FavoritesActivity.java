@@ -81,8 +81,10 @@ public class FavoritesActivity extends DrawerActivity {
         if (!Prefs.signedIn(this)) {
             status.setText("Sign in to see your favorites.");
             status.setVisibility(View.VISIBLE);
+            showLoginGate("You must log in to see your favorites.");
             return;
         }
+        hideLoginGate();
         if (videos.isEmpty() && !loading) {
             generation++;
             loading = false;

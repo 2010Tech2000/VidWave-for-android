@@ -1,6 +1,7 @@
 package me.vidwave.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -8,6 +9,7 @@ import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 /**
  * Base activity for screens that have the left side panel. Call
@@ -16,6 +18,7 @@ import android.widget.FrameLayout;
 public abstract class DrawerActivity extends Activity {
     protected DrawerHost drawerHost;
     protected Drawer drawerHelper;
+    private View loginGate;
 
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -48,6 +51,35 @@ public abstract class DrawerActivity extends Activity {
             }
         });
         LogoLoader.load(this);
+    }
+
+    /** Darkens the page and shows a log-in notice with Sign in and Back buttons. */
+    protected void showLoginGate(String message) {
+        if (drawerHost == null) return;
+        if (loginGate != null) {
+            ((TextView) loginGate.findViewById(R.id.gateMessage)).setText(message);
+            loginGate.setVisibility(View.VISIBLE);
+            return;
+        }
+        loginGate = LayoutInflater.from(this).inflate(R.layout.login_gate, drawerHost, false);
+        ((TextView) loginGate.findViewById(R.id.gateMessage)).setText(message);
+        loginGate.findViewById(R.id.gateSignIn).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(DrawerActivity.this, LoginActivity.class));
+            }
+        });
+        loginGate.findViewById(R.id.gateBack).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        drawerHost.addOverlay(loginGate);
+    }
+
+    protected void hideLoginGate() {
+        if (loginGate == null || drawerHost == null) return;
+        drawerHost.removeView(loginGate);
+        loginGate = null;
     }
 
     public void openDrawer() {

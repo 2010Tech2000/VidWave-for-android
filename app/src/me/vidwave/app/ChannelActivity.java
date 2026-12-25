@@ -239,7 +239,7 @@ public class ChannelActivity extends DrawerActivity {
     private void onSubClick() {
         Prefs.init(this);
         if (!Prefs.signedIn(this)) {
-            startActivity(new Intent(this, LoginActivity.class));
+            Toast.makeText(this, "Log in to subscribe to channels.", Toast.LENGTH_SHORT).show();
             return;
         }
         if (isSelf || subBusy) return;

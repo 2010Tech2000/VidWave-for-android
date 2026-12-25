@@ -152,6 +152,10 @@ public class FeedActivity extends DrawerActivity {
 
     protected void onResume() {
         super.onResume();
+        if (uploadMode) {
+            if (Prefs.signedIn(this)) hideLoginGate();
+            else showLoginGate("You must log in to see your uploads.");
+        }
         if (historyMode) {
             loadHistory();
             return;

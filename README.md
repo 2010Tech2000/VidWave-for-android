@@ -5,7 +5,7 @@
 
 ### A VidWave client for android 2 and later using the public API. Tested and working on all android devices and also works on android 13+ devices!
 ㅤ
-
+Tutorial how to quickly install [On VidWave](https://vidwave.me/watch?v=2A_sujSUz3J)
 
 
 <img width="49%" height="auto" src="https://github.com/user-attachments/assets/bc410a45-e76f-417f-b08b-0f5d5f5cca3e"/> <img width="49%" height="auto" src="https://github.com/user-attachments/assets/c03611c8-b6b2-439c-885f-ef2152d29ddb" />

@@ -39,7 +39,7 @@ public class SettingsActivity extends DrawerActivity {
         accountView = (TextView) findViewById(R.id.settingsAccount);
         authButton = (Button) findViewById(R.id.settingsAuthButton);
         versionView = (TextView) findViewById(R.id.settingsVersion);
-        String version = "0.6.0";
+        String version = "0.7.0";
         try {
             version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception ignored) {
@@ -158,7 +158,12 @@ public class SettingsActivity extends DrawerActivity {
 
     private void updateSubButton() {
         if (subButton == null || subBusy) return;
-        if (Prefs.signedIn(this) && creatorSubscribed) {
+        if (!Prefs.signedIn(this)) {
+            subButton.setVisibility(View.GONE);
+            return;
+        }
+        subButton.setVisibility(View.VISIBLE);
+        if (creatorSubscribed) {
             subButton.setText("Subscribed");
             subButton.setTextColor(0xFFFFFFFF);
             subButton.setBackgroundResource(R.drawable.btn);

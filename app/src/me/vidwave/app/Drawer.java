@@ -298,7 +298,12 @@ public class Drawer {
 
     private void updateFooter() {
         if (footerButton == null || footerBusy) return;
-        if (Prefs.signedIn(activity) && creatorSubscribed) {
+        if (!Prefs.signedIn(activity)) {
+            footerButton.setVisibility(View.GONE);
+            return;
+        }
+        footerButton.setVisibility(View.VISIBLE);
+        if (creatorSubscribed) {
             footerButton.setText("Subscribed");
             footerButton.setTextColor(0xFFFFFFFF);
             footerButton.setBackgroundResource(R.drawable.btn);
