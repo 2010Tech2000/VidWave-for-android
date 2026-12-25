@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
@@ -40,7 +41,7 @@ public class PlayerController {
     }
 
     private final Activity activity;
-    private final int mode;
+    private int mode;
     private final View root;
     private final VideoView vv;
     private final ProgressBar buffer;
@@ -191,6 +192,25 @@ public class PlayerController {
                 return true;
             }
         });
+        root.getViewTreeObserver().addOnGlobalLayoutListener(
+                new ViewTreeObserver.OnGlobalLayoutListener() {
+                    public void onGlobalLayout() {
+                        refreshAspect();
+                    }
+                });
+    }
+
+    /** Switches the same player between the inline box and full screen. */
+    public void setMode(int newMode) {
+        mode = newMode;
+        fullBtn.setImageResource(mode == MODE_FULLSCREEN
+                ? R.drawable.ic_minimize : R.drawable.ic_fullscreen);
+        setControlsVisible(controlsVisible);
+    }
+
+    public void showControls() {
+        setControlsVisible(true);
+        scheduleHide();
     }
 
     public void setListener(Listener l) {

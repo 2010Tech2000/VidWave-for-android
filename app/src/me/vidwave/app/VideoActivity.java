@@ -6,19 +6,25 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.graphics.drawable.ColorDrawable;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -35,7 +41,6 @@ public class VideoActivity extends DrawerActivity {
     private static final int TAB_RELATED = 1;
     private static final int TAB_COMMENTS = 2;
     private static final int COMMENT_PAGE_SIZE = 25;
-    private static final int REQ_PLAYER = 1;
     private static final String COMMENT_TAG = "-From VidWave for android";
     private static final int[] STAR_IDS = {
             R.id.star1, R.id.star2, R.id.star3, R.id.star4, R.id.star5
@@ -65,9 +70,13 @@ public class VideoActivity extends DrawerActivity {
     private View playerRoot;
     private PlayerController player;
     private boolean playerStarted;
-    private boolean fullscreenOpen;
-    private String playerUrl = "";
-    private String playerTitle = "";
+    private FrameLayout watchHost;
+    private View headerView;
+    private View playerBox;
+    private LinearLayout tabBar;
+    private boolean fullscreenActive;
+    private boolean tabletLayout;
+    private int selectedTab = TAB_INFO;
 
     private final List<Video> related = new ArrayList<Video>();
     private VideoAdapter relatedAdapter;
@@ -98,36 +107,50 @@ public class VideoActivity extends DrawerActivity {
         }
         Prefs.init(this);
         ThumbLoader.init(this);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setDrawerContentView(R.layout.video);
+        View videoRoot = findViewById(R.id.videoRoot);
+        if (videoRoot != null) {
+            videoRoot.setFocusableInTouchMode(true);
+            videoRoot.requestFocus();
+        }
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(drawerHost.getWindowToken(), 0);
+        }
+        watchHost = (FrameLayout) findViewById(R.id.watchHost);
+        headerView = findViewById(R.id.headerBar);
 
-        infoPanel = findViewById(R.id.infoPanel);
-        infoStatus = (TextView) findViewById(R.id.infoStatus);
-        thumbnail = (ImageView) findViewById(R.id.thumb);
-        playOverlay = (ImageButton) findViewById(R.id.playOverlay);
-        title = (TextView) findViewById(R.id.title);
-        meta = (TextView) findViewById(R.id.meta);
-        ratingBox = findViewById(R.id.ratingBox);
-        ratingLine = (TextView) findViewById(R.id.ratingLine);
-        uploaderRow = findViewById(R.id.uploaderRow);
-        uploaderAvatar = (ImageView) findViewById(R.id.uploaderAvatar);
-        uploaderButton = (Button) findViewById(R.id.uploaderButton);
-        descLabel = (TextView) findViewById(R.id.descLabel);
-        description = (TextView) findViewById(R.id.description);
-
-        resizePlayerBox();
-
-        playerRoot = findViewById(R.id.playerRoot);
+        LayoutInflater inflater = LayoutInflater.from(this);
+        playerBox = inflater.inflate(R.layout.player_box, watchHost, false);
+        watchHost.addView(playerBox);
+        thumbnail = (ImageView) playerBox.findViewById(R.id.thumb);
+        playOverlay = (ImageButton) playerBox.findViewById(R.id.playOverlay);
+        playerRoot = playerBox.findViewById(R.id.playerRoot);
         playerRoot.setVisibility(View.GONE);
         player = new PlayerController(this, playerRoot, PlayerController.MODE_INLINE);
         player.setListener(new PlayerController.Listener() {
             public void onFullscreenClick(int position, boolean playing) {
-                openFullscreen(position, playing);
+                enterFullscreen();
             }
 
             public void onExitClick(int position, boolean playing) {
+                exitFullscreen();
             }
         });
-        updateFullscreenButton();
+
+        infoPanel = inflater.inflate(R.layout.video_info, watchHost, false);
+        infoStatus = (TextView) infoPanel.findViewById(R.id.infoStatus);
+        title = (TextView) infoPanel.findViewById(R.id.title);
+        meta = (TextView) infoPanel.findViewById(R.id.meta);
+        ratingBox = infoPanel.findViewById(R.id.ratingBox);
+        ratingLine = (TextView) infoPanel.findViewById(R.id.ratingLine);
+        uploaderRow = infoPanel.findViewById(R.id.uploaderRow);
+        uploaderAvatar = (ImageView) infoPanel.findViewById(R.id.uploaderAvatar);
+        uploaderButton = (Button) infoPanel.findViewById(R.id.uploaderButton);
+        descLabel = (TextView) infoPanel.findViewById(R.id.descLabel);
+        description = (TextView) infoPanel.findViewById(R.id.description);
 
         View.OnClickListener playClick = new View.OnClickListener() {
             public void onClick(View v) {
@@ -140,7 +163,7 @@ public class VideoActivity extends DrawerActivity {
         starButtons = new ImageButton[5];
         for (int i = 0; i < 5; i++) {
             final int stars = i + 1;
-            starButtons[i] = (ImageButton) findViewById(STAR_IDS[i]);
+            starButtons[i] = (ImageButton) infoPanel.findViewById(STAR_IDS[i]);
             starButtons[i].setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     rate(stars);
@@ -153,21 +176,16 @@ public class VideoActivity extends DrawerActivity {
             }
         });
 
-        LinearLayout tabBar = (LinearLayout) findViewById(R.id.watchTabs);
-        tabs = new TextView[3];
-        String[] names = {"Info", "Related videos", "Comments"};
-        for (int i = 0; i < names.length; i++) {
-            final int index = i;
-            tabs[i] = Tabs.add(this, tabBar, names[i], true);
-            tabs[i].setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    showTab(index);
-                }
-            });
-        }
-        Tabs.select(tabs, TAB_INFO);
+        tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setBackgroundResource(R.drawable.tab_strip);
 
-        relatedList = (ListView) findViewById(R.id.relatedList);
+        relatedList = new ListView(this);
+        relatedList.setBackgroundColor(getResources().getColor(R.color.bg));
+        relatedList.setDivider(new ColorDrawable(getResources().getColor(R.color.divider)));
+        relatedList.setDividerHeight(1);
+        relatedList.setCacheColorHint(0xFF000000);
+        relatedList.setSelector(getResources().getDrawable(R.drawable.row_selector));
         relatedFooter = makeFooter();
         relatedFooter.setText("Loading related videos...");
         relatedFooter.setVisibility(View.VISIBLE);
@@ -184,11 +202,11 @@ public class VideoActivity extends DrawerActivity {
             }
         });
 
-        commentsPanel = findViewById(R.id.commentsPanel);
-        commentInputBar = findViewById(R.id.commentInputBar);
-        commentSignIn = findViewById(R.id.commentSignIn);
-        commentInput = (EditText) findViewById(R.id.commentInput);
-        commentPost = (Button) findViewById(R.id.commentPost);
+        commentsPanel = inflater.inflate(R.layout.comments_panel, watchHost, false);
+        commentInputBar = commentsPanel.findViewById(R.id.commentInputBar);
+        commentSignIn = commentsPanel.findViewById(R.id.commentSignIn);
+        commentInput = (EditText) commentsPanel.findViewById(R.id.commentInput);
+        commentPost = (Button) commentsPanel.findViewById(R.id.commentPost);
         commentSignIn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 startActivity(new Intent(VideoActivity.this, LoginActivity.class));
@@ -199,7 +217,7 @@ public class VideoActivity extends DrawerActivity {
                 postComment();
             }
         });
-        commentList = (ListView) findViewById(R.id.commentList);
+        commentList = (ListView) commentsPanel.findViewById(R.id.commentList);
         commentsFooter = makeFooter();
         commentsFooter.setVisibility(View.GONE);
         commentList.addFooterView(commentsFooter, null, false);
@@ -218,26 +236,297 @@ public class VideoActivity extends DrawerActivity {
             }
         });
 
-        showTab(TAB_INFO);
+        buildContentLayout();
         updateCommentInput();
         loadVideo();
         loadRelated();
     }
 
-    private void updateFullscreenButton() {
-        View b = findViewById(R.id.playerFull);
-        if (b == null) return;
-        b.setVisibility(View.VISIBLE);
+    private void buildContentLayout() {
+        if (watchHost == null || playerBox == null) return;
+        tabletLayout = isTablet();
+        boolean landscape = getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        if (tabletLayout && selectedTab == TAB_INFO) {
+            selectedTab = TAB_COMMENTS;
+        }
+        detach(infoPanel);
+        detach(relatedList);
+        detach(commentsPanel);
+        detach(tabBar);
+        for (int i = watchHost.getChildCount() - 1; i >= 0; i--) {
+            View child = watchHost.getChildAt(i);
+            if (child != playerBox) watchHost.removeViewAt(i);
+        }
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int screenW = dm.widthPixels;
+        int screenH = dm.heightPixels;
+        if (fullscreenActive) {
+            headerView.setVisibility(View.GONE);
+            int fw = screenW;
+            int fh = fw * 9 / 16;
+            if (fh > screenH) {
+                fh = screenH;
+                fw = fh * 16 / 9;
+                fh = fw * 9 / 16;
+            }
+            FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(fw, fh);
+            flp.gravity = Gravity.CENTER;
+            playerBox.setLayoutParams(flp);
+            watchHost.bringChildToFront(playerBox);
+            return;
+        }
+        headerView.setVisibility(View.VISIBLE);
+        int availH = screenH - Util.dp(this, 48);
+        if (availH <= 0) availH = screenH;
+
+        if (!tabletLayout) {
+            int ph = playerHeight(screenW, availH);
+            int pw = screenW;
+            if (ph > availH) {
+                ph = Math.max(1, availH);
+                pw = ph * 16 / 9;
+                ph = pw * 9 / 16;
+            }
+            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(pw, ph);
+            plp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            playerBox.setLayoutParams(plp);
+
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.FILL_PARENT,
+                    FrameLayout.LayoutParams.FILL_PARENT);
+            clp.gravity = Gravity.TOP | Gravity.LEFT;
+            clp.topMargin = ph;
+            column.setLayoutParams(clp);
+
+            tabBar.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.FILL_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            column.addView(tabBar);
+
+            FrameLayout pane = new FrameLayout(this);
+            pane.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
+            addToPane(pane, infoPanel);
+            addToPane(pane, relatedList);
+            addToPane(pane, commentsPanel);
+            column.addView(pane);
+            watchHost.addView(column);
+            setupTabs(false);
+            applyTabVisibility();
+            return;
+        }
+
+        if (landscape) {
+            int leftW = screenW * 62 / 100;
+            int rightW = screenW - leftW;
+            int ph = playerHeight(leftW, availH);
+            int pw = leftW;
+            if (ph > availH) {
+                ph = Math.max(1, availH);
+                pw = ph * 16 / 9;
+                ph = pw * 9 / 16;
+            }
+            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(pw, ph);
+            plp.gravity = Gravity.TOP | Gravity.LEFT;
+            playerBox.setLayoutParams(plp);
+
+            FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(
+                    leftW, FrameLayout.LayoutParams.FILL_PARENT);
+            ilp.gravity = Gravity.TOP | Gravity.LEFT;
+            ilp.topMargin = ph;
+            infoPanel.setLayoutParams(ilp);
+            watchHost.addView(infoPanel);
+
+            LinearLayout right = new LinearLayout(this);
+            right.setOrientation(LinearLayout.VERTICAL);
+            FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
+                    rightW, FrameLayout.LayoutParams.FILL_PARENT);
+            rlp.gravity = Gravity.TOP | Gravity.LEFT;
+            rlp.leftMargin = leftW;
+            right.setLayoutParams(rlp);
+
+            tabBar.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.FILL_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            right.addView(tabBar);
+
+            FrameLayout pane = new FrameLayout(this);
+            pane.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
+            addToPane(pane, relatedList);
+            addToPane(pane, commentsPanel);
+            right.addView(pane);
+            watchHost.addView(right);
+            setupTabs(true);
+            applyTabVisibility();
+            return;
+        }
+
+        int ph = playerHeight(screenW, availH);
+        int pw = screenW;
+        if (ph > availH) {
+            ph = Math.max(1, availH);
+            pw = ph * 16 / 9;
+            ph = pw * 9 / 16;
+        }
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(pw, ph);
+        plp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        playerBox.setLayoutParams(plp);
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.FILL_PARENT,
+                FrameLayout.LayoutParams.FILL_PARENT);
+        clp.gravity = Gravity.TOP | Gravity.LEFT;
+        clp.topMargin = ph;
+        column.setLayoutParams(clp);
+
+        infoPanel.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
+        column.addView(infoPanel);
+
+        tabBar.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.FILL_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        column.addView(tabBar);
+
+        FrameLayout pane = new FrameLayout(this);
+        pane.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.FILL_PARENT, 0, 1f));
+        addToPane(pane, relatedList);
+        addToPane(pane, commentsPanel);
+        column.addView(pane);
+        watchHost.addView(column);
+        setupTabs(true);
+        applyTabVisibility();
     }
 
-    private void resizePlayerBox() {
-        int width = getWindowManager().getDefaultDisplay().getWidth();
-        View playerBox = findViewById(R.id.playerBox);
-        ViewGroup.LayoutParams boxParams = playerBox.getLayoutParams();
+    private void setupTabs(boolean tabletTabs) {
+        tabBar.removeAllViews();
+        if (tabletTabs) {
+            tabs = new TextView[2];
+            tabs[0] = Tabs.add(this, tabBar, "Comments", true);
+            tabs[0].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    showTab(TAB_COMMENTS);
+                }
+            });
+            tabs[1] = Tabs.add(this, tabBar, "Related videos", true);
+            tabs[1].setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    showTab(TAB_RELATED);
+                }
+            });
+        } else {
+            tabs = new TextView[3];
+            String[] names = {"Info", "Related videos", "Comments"};
+            for (int i = 0; i < names.length; i++) {
+                final int index = i;
+                tabs[i] = Tabs.add(this, tabBar, names[i], true);
+                tabs[i].setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        showTab(index);
+                    }
+                });
+            }
+        }
+    }
+
+    private void applyTabVisibility() {
+        if (tabs == null) return;
+        if (tabletLayout) {
+            if (selectedTab != TAB_RELATED && selectedTab != TAB_COMMENTS) {
+                selectedTab = TAB_COMMENTS;
+            }
+            Tabs.select(tabs, selectedTab == TAB_COMMENTS ? 0 : 1);
+            infoPanel.setVisibility(View.VISIBLE);
+            relatedList.setVisibility(selectedTab == TAB_RELATED ? View.VISIBLE : View.GONE);
+            commentsPanel.setVisibility(selectedTab == TAB_COMMENTS ? View.VISIBLE : View.GONE);
+        } else {
+            if (selectedTab < 0 || selectedTab > TAB_COMMENTS) selectedTab = TAB_INFO;
+            Tabs.select(tabs, selectedTab);
+            infoPanel.setVisibility(selectedTab == TAB_INFO ? View.VISIBLE : View.GONE);
+            relatedList.setVisibility(selectedTab == TAB_RELATED ? View.VISIBLE : View.GONE);
+            commentsPanel.setVisibility(selectedTab == TAB_COMMENTS ? View.VISIBLE : View.GONE);
+        }
+        if (selectedTab == TAB_COMMENTS && !commentsStarted) {
+            commentsStarted = true;
+            loadComments(1);
+        }
+    }
+
+    /** The player box is always 16:9, so 16:9 videos fill it without black bars. */
+    private int playerHeight(int width, int availHeight) {
         int h = width * 9 / 16;
-        if (boxParams.height != h) {
-            boxParams.height = h;
-            playerBox.setLayoutParams(boxParams);
+        if (h < 1) h = 1;
+        return h;
+    }
+
+    private boolean isTablet() {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int min = Math.min(dm.widthPixels, dm.heightPixels);
+        float density = dm.density > 0 ? dm.density : 1f;
+        return min / density >= 600f;
+    }
+
+    private void detach(View v) {
+        if (v == null) return;
+        ViewParent parent = v.getParent();
+        if (parent instanceof ViewGroup) {
+            ((ViewGroup) parent).removeView(v);
+        }
+    }
+
+    private void addToPane(FrameLayout pane, View v) {
+        detach(v);
+        v.setLayoutParams(new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.FILL_PARENT,
+                FrameLayout.LayoutParams.FILL_PARENT));
+        pane.addView(v);
+    }
+
+    private void enterFullscreen() {
+        if (fullscreenActive) return;
+        fullscreenActive = true;
+        try {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        } catch (Throwable ignored) {
+        }
+        if (!isTablet()) {
+            try {
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+            } catch (Throwable ignored) {
+            }
+        }
+        buildContentLayout();
+        if (player != null) {
+            player.setMode(PlayerController.MODE_FULLSCREEN);
+            player.showControls();
+            player.refreshAspect();
+        }
+    }
+
+    private void exitFullscreen() {
+        if (!fullscreenActive) return;
+        fullscreenActive = false;
+        try {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        } catch (Throwable ignored) {
+        }
+        if (!isTablet()) {
+            try {
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            } catch (Throwable ignored) {
+            }
+        }
+        buildContentLayout();
+        if (player != null) {
+            player.setMode(PlayerController.MODE_INLINE);
+            player.refreshAspect();
         }
     }
 
@@ -255,14 +544,14 @@ public class VideoActivity extends DrawerActivity {
         super.onResume();
         Prefs.init(this);
         updateCommentInput();
-        if (playerStarted && !fullscreenOpen && player != null) {
+        if (playerStarted && player != null) {
             player.onHostResume();
         }
     }
 
     protected void onPause() {
         super.onPause();
-        if (playerStarted && !fullscreenOpen && player != null) {
+        if (playerStarted && player != null) {
             player.onHostPause();
         }
     }
@@ -272,46 +561,19 @@ public class VideoActivity extends DrawerActivity {
         super.onDestroy();
     }
 
-    /** Rotating the watch page to landscape opens the full screen player. */
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         if (player == null) return;
-        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-                && playerStarted && !fullscreenOpen) {
-            openFullscreen(player.getPosition(), player.isPlaying());
-        } else {
-            resizePlayerBox();
-            if (player != null) player.refreshAspect();
-        }
-        updateFullscreenButton();
+        buildContentLayout();
+        player.refreshAspect();
     }
 
-    private void openFullscreen(int position, boolean playing) {
-        if (fullscreenOpen || playerUrl == null || playerUrl.length() == 0) return;
-        fullscreenOpen = true;
-        if (playerStarted) player.pauseForFullscreen();
-        Intent i = new Intent(VideoActivity.this, PlayerActivity.class);
-        i.putExtra(PlayerActivity.EXTRA_URL, playerUrl);
-        i.putExtra(PlayerActivity.EXTRA_TITLE, playerTitle);
-        i.putExtra(PlayerActivity.EXTRA_POS, position);
-        i.putExtra(PlayerActivity.EXTRA_PLAY, playing);
-        startActivityForResult(i, REQ_PLAYER);
-    }
-
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_PLAYER) return;
-        fullscreenOpen = false;
-        try {
-            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        } catch (Throwable ignored) {
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && fullscreenActive) {
+            exitFullscreen();
+            return true;
         }
-        if (playerStarted && player != null) {
-            int pos = data != null ? data.getIntExtra(PlayerActivity.RESULT_POS, 0) : player.getPosition();
-            boolean playing = data != null
-                    && data.getBooleanExtra(PlayerActivity.RESULT_PLAYING, false);
-            player.resumeFromFullscreen(pos, playing);
-        }
+        return super.onKeyDown(keyCode, event);
     }
 
     private void updateCommentInput() {
@@ -321,14 +583,8 @@ public class VideoActivity extends DrawerActivity {
     }
 
     private void showTab(int index) {
-        Tabs.select(tabs, index);
-        infoPanel.setVisibility(index == TAB_INFO ? View.VISIBLE : View.GONE);
-        relatedList.setVisibility(index == TAB_RELATED ? View.VISIBLE : View.GONE);
-        commentsPanel.setVisibility(index == TAB_COMMENTS ? View.VISIBLE : View.GONE);
-        if (index == TAB_COMMENTS && !commentsStarted) {
-            commentsStarted = true;
-            loadComments(1);
-        }
+        selectedTab = index;
+        applyTabVisibility();
     }
 
     private void startPlayback() {
@@ -351,8 +607,6 @@ public class VideoActivity extends DrawerActivity {
             Toast.makeText(this, "No video address.", Toast.LENGTH_SHORT).show();
             return;
         }
-        playerUrl = url;
-        playerTitle = title;
         playerStarted = true;
         thumbnail.setVisibility(View.GONE);
         playOverlay.setVisibility(View.GONE);

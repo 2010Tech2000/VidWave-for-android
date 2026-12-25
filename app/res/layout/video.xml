@@ -1,62 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/videoRoot"
     android:layout_width="fill_parent"
     android:layout_height="fill_parent"
     android:orientation="vertical"
     android:background="@color/bg">
 
-    <include layout="@layout/header" />
+    <include
+        android:id="@+id/headerBar"
+        layout="@layout/header" />
 
     <FrameLayout
-        android:id="@+id/playerBox"
-        android:layout_width="fill_parent"
-        android:layout_height="190dp"
-        android:background="#FF000000">
-
-        <ImageView
-            android:id="@+id/thumb"
-            android:layout_width="fill_parent"
-            android:layout_height="fill_parent"
-            android:scaleType="fitCenter"
-            android:background="#FF000000" />
-
-        <ImageButton
-            android:id="@+id/playOverlay"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_gravity="center"
-            android:background="@android:color/transparent"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_play" />
-
-        <include layout="@layout/player_ui" />
-    </FrameLayout>
-
-    <LinearLayout
-        android:id="@+id/watchTabs"
-        android:layout_width="fill_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/tab_strip"
-        android:orientation="horizontal" />
-
-    <FrameLayout
+        android:id="@+id/watchHost"
         android:layout_width="fill_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <include layout="@layout/video_info" />
-
-        <ListView
-            android:id="@+id/relatedList"
-            android:layout_width="fill_parent"
-            android:layout_height="fill_parent"
-            android:background="@color/bg"
-            android:divider="@color/divider"
-            android:dividerHeight="1dp"
-            android:cacheColorHint="#FF000000"
-            android:listSelector="@drawable/row_selector"
-            android:visibility="gone" />
-
-        <include layout="@layout/comments_panel" />
-    </FrameLayout>
+        android:layout_weight="1" />
 </LinearLayout>
