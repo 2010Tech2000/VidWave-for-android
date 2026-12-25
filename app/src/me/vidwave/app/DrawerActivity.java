@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.media.AudioManager;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
@@ -31,7 +32,9 @@ public abstract class DrawerActivity extends Activity {
         LayoutInflater inflater = LayoutInflater.from(this);
         inflater.inflate(layoutRes, drawerHost, true);
         View drawerView = inflater.inflate(R.layout.drawer, drawerHost, false);
-        int screenW = getWindowManager().getDefaultDisplay().getWidth();
+        // The page is kept when the screen turns, so the panel has to fit both ways.
+        Display display = getWindowManager().getDefaultDisplay();
+        int screenW = Math.min(display.getWidth(), display.getHeight());
         int w = Math.min(Util.dp(this, 290), screenW - Util.dp(this, 48));
         if (w < Util.dp(this, 180)) w = Math.max(Util.dp(this, 160), screenW * 4 / 5);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, FrameLayout.LayoutParams.FILL_PARENT);
@@ -53,7 +56,10 @@ public abstract class DrawerActivity extends Activity {
         LogoLoader.load(this);
     }
 
-    /** Darkens the page and shows a log-in notice with Sign in and Back buttons. */
+    /**
+     * Darkens the page and shows a log-in notice with Sign in and Back buttons.
+     * It is the only log-in message on the page, so hide any other one below it.
+     */
     protected void showLoginGate(String message) {
         if (drawerHost == null) return;
         if (loginGate != null) {

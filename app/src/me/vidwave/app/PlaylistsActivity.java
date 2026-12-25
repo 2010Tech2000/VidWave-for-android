@@ -10,7 +10,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -25,7 +24,6 @@ public class PlaylistsActivity extends DrawerActivity {
     private PlaylistAdapter adapter;
     private ListView list;
     private TextView status;
-    private Button signInButton;
     private boolean loading;
     private boolean loaded;
     private int generation;
@@ -49,12 +47,6 @@ public class PlaylistsActivity extends DrawerActivity {
         });
 
         status = (TextView) findViewById(R.id.status);
-        signInButton = (Button) findViewById(R.id.signInButton);
-        signInButton.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                startActivity(new Intent(PlaylistsActivity.this, LoginActivity.class));
-            }
-        });
 
         list = (ListView) findViewById(R.id.list);
         adapter = new PlaylistAdapter();
@@ -172,8 +164,7 @@ public class PlaylistsActivity extends DrawerActivity {
             Prefs.clearLogin(PlaylistsActivity.this);
             items.clear();
             adapter.notifyDataSetChanged();
-            showSignIn("Your sign-in expired. Sign in again.");
-            Toast.makeText(PlaylistsActivity.this, "Your sign-in expired. Sign in again.", Toast.LENGTH_LONG).show();
+            showSignedOut("Your sign-in expired. Sign in again.");
         } else {
             Toast.makeText(PlaylistsActivity.this, error != null ? error.getMessage() : fallback,
                     Toast.LENGTH_LONG).show();
@@ -188,12 +179,10 @@ public class PlaylistsActivity extends DrawerActivity {
             loaded = false;
             items.clear();
             adapter.notifyDataSetChanged();
-            showSignIn("Sign in to see your playlists.");
-            showLoginGate("You must log in to see your playlists.");
+            showSignedOut("You must log in to see your playlists.");
             return;
         }
         hideLoginGate();
-        signInButton.setVisibility(View.GONE);
         if (!loaded && !loading) {
             generation++;
             load();
@@ -203,18 +192,16 @@ public class PlaylistsActivity extends DrawerActivity {
         }
     }
 
-    private void showSignIn(String msg) {
-        status.setText(msg);
-        status.setVisibility(View.VISIBLE);
-        signInButton.setVisibility(View.VISIBLE);
+    private void showSignedOut(String message) {
+        status.setVisibility(View.GONE);
         list.setVisibility(View.GONE);
+        showLoginGate(message);
     }
 
     private void load() {
         loading = true;
         status.setText("Loading playlists...");
         status.setVisibility(View.VISIBLE);
-        signInButton.setVisibility(View.GONE);
         list.setVisibility(View.GONE);
         final int gen = generation;
         final String url = Api.url("/feeds/api/users/default/playlists",
@@ -256,7 +243,7 @@ public class PlaylistsActivity extends DrawerActivity {
                         Prefs.clearLogin(PlaylistsActivity.this);
                         items.clear();
                         adapter.notifyDataSetChanged();
-                        showSignIn("Your sign-in expired. Sign in again.");
+                        showSignedOut("Your sign-in expired. Sign in again.");
                     } else {
                         status.setText(error != null ? error.getMessage() : "Could not load playlists.");
                         status.setVisibility(View.VISIBLE);

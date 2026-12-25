@@ -10,7 +10,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.AbsListView;
 import android.widget.AdapterView;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -36,7 +35,6 @@ public class FeedActivity extends DrawerActivity {
     private VideoAdapter adapter;
     private ListView list;
     private TextView status;
-    private Button signInButton;
     private TextView footer;
     private String title = "";
     private String path = "";
@@ -107,12 +105,6 @@ public class FeedActivity extends DrawerActivity {
         }
 
         status = (TextView) findViewById(R.id.status);
-        signInButton = (Button) findViewById(R.id.signInButton);
-        signInButton.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                startActivity(new Intent(FeedActivity.this, LoginActivity.class));
-            }
-        });
 
         list = (ListView) findViewById(R.id.list);
         footer = new TextView(this);
@@ -152,10 +144,6 @@ public class FeedActivity extends DrawerActivity {
 
     protected void onResume() {
         super.onResume();
-        if (uploadMode) {
-            if (Prefs.signedIn(this)) hideLoginGate();
-            else showLoginGate("You must log in to see your uploads.");
-        }
         if (historyMode) {
             loadHistory();
             return;
@@ -164,17 +152,15 @@ public class FeedActivity extends DrawerActivity {
             refreshOnResume = false;
             generation++;
             resetState();
-            hideSignIn();
+            showList();
             loadPage(1);
             return;
         }
         if (authRequired && !Prefs.signedIn(this)) {
-            generation++;
-            loading = false;
-            showSignIn("Sign in to see " + title.toLowerCase() + ".");
+            showSignedOut("You must log in to see " + pageName() + ".");
             return;
         }
-        hideSignIn();
+        showList();
         if (videos.isEmpty() && !loading) {
             generation++;
             resetState();
@@ -190,16 +176,25 @@ public class FeedActivity extends DrawerActivity {
         adapter.notifyDataSetChanged();
     }
 
-    private void showSignIn(String msg) {
-        status.setText(msg);
-        status.setVisibility(View.VISIBLE);
-        signInButton.setVisibility(View.VISIBLE);
-        footer.setVisibility(View.GONE);
-        list.setVisibility(View.GONE);
+    /** The page as it is named in the log-in notice. */
+    private String pageName() {
+        if (uploadMode) return "your uploads";
+        if ("Subscriptions".equals(title)) return "your subscriptions";
+        if (eventsMode) return "your activity";
+        return "this page";
     }
 
-    private void hideSignIn() {
-        signInButton.setVisibility(View.GONE);
+    private void showSignedOut(String message) {
+        generation++;
+        resetState();
+        status.setVisibility(View.GONE);
+        footer.setVisibility(View.GONE);
+        list.setVisibility(View.GONE);
+        showLoginGate(message);
+    }
+
+    private void showList() {
+        hideLoginGate();
         list.setVisibility(View.VISIBLE);
         status.setVisibility(View.GONE);
     }
@@ -210,7 +205,6 @@ public class FeedActivity extends DrawerActivity {
         failed = false;
         videos.clear();
         adapter.notifyDataSetChanged();
-        signInButton.setVisibility(View.GONE);
         if (!Prefs.signedIn(this)) {
             loadLocalHistory(null);
             return;
@@ -379,7 +373,7 @@ public class FeedActivity extends DrawerActivity {
                     String msg = error != null ? error.getMessage() : "Could not load videos.";
                     if (error != null && error.status == 401 && authRequired) {
                         Prefs.clearLogin(FeedActivity.this);
-                        showSignIn("Your sign-in expired. Sign in again.");
+                        showSignedOut("Your sign-in expired. Sign in again.");
                     } else if (videos.isEmpty()) {
                         footer.setText(msg);
                         footer.setVisibility(View.VISIBLE);

@@ -79,9 +79,7 @@ public class FavoritesActivity extends DrawerActivity {
         super.onResume();
         Prefs.init(this);
         if (!Prefs.signedIn(this)) {
-            status.setText("Sign in to see your favorites.");
-            status.setVisibility(View.VISIBLE);
-            showLoginGate("You must log in to see your favorites.");
+            showSignedOut("You must log in to see your favorites.");
             return;
         }
         hideLoginGate();
@@ -92,6 +90,16 @@ public class FavoritesActivity extends DrawerActivity {
             totalResults = -1;
             loadPage(1);
         }
+    }
+
+    private void showSignedOut(String message) {
+        generation++;
+        loading = false;
+        videos.clear();
+        adapter.notifyDataSetChanged();
+        status.setVisibility(View.GONE);
+        footer.setVisibility(View.GONE);
+        showLoginGate(message);
     }
 
     private void loadPage(int startIndex) {
@@ -138,9 +146,7 @@ public class FavoritesActivity extends DrawerActivity {
                     String msg = error != null ? error.getMessage() : "Could not load favorites.";
                     if (error != null && error.status == 401) {
                         Prefs.clearLogin(FavoritesActivity.this);
-                        status.setText("Your sign-in expired. Sign in again from the home screen.");
-                        status.setVisibility(View.VISIBLE);
-                        footer.setVisibility(View.GONE);
+                        showSignedOut("Your sign-in expired. Sign in again.");
                     } else if (videos.isEmpty()) {
                         footer.setText(msg);
                         footer.setVisibility(View.VISIBLE);

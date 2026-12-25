@@ -5,15 +5,19 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
+import android.view.OrientationEventListener;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -37,6 +41,12 @@ import java.util.List;
 
 public class VideoActivity extends DrawerActivity {
     public static final String EXTRA_ID = "videoId";
+    private static final String STATE_URL = "playerUrl";
+    private static final String STATE_TITLE = "playerTitle";
+    private static final String STATE_POS = "playerPos";
+    private static final String STATE_PLAYING = "playerPlaying";
+    private static final String STATE_FULLSCREEN = "playerFullscreen";
+    private static final String STATE_TAB = "selectedTab";
     private static final int TAB_INFO = 0;
     private static final int TAB_RELATED = 1;
     private static final int TAB_COMMENTS = 2;
@@ -78,11 +88,29 @@ public class VideoActivity extends DrawerActivity {
     private View playerRoot;
     private PlayerController player;
     private boolean playerStarted;
+    private String playerUrl;
+    private String playerTitle = "";
     private FrameLayout watchHost;
     private View headerView;
     private View playerBox;
     private LinearLayout tabBar;
     private boolean fullscreenActive;
+    private int lastOrientation;
+    /** Orientation forced by the full screen button, until the phone is held that way. */
+    private int heldOrientation = Configuration.ORIENTATION_UNDEFINED;
+    private OrientationEventListener tiltListener;
+    private boolean tiltMatches;
+    private final Handler tiltHandler = new Handler();
+    private final Runnable releaseOrientation = new Runnable() {
+        public void run() {
+            if (tiltMatches && autoRotateOn()) freeOrientation();
+        }
+    };
+    private final Runnable leaveFullscreen = new Runnable() {
+        public void run() {
+            if (!isFinishing()) setFullscreen(false);
+        }
+    };
     private boolean tabletLayout;
     private int selectedTab = TAB_INFO;
 
@@ -140,11 +168,11 @@ public class VideoActivity extends DrawerActivity {
         player = new PlayerController(this, playerRoot, PlayerController.MODE_INLINE);
         player.setListener(new PlayerController.Listener() {
             public void onFullscreenClick(int position, boolean playing) {
-                enterFullscreen();
+                onFullscreenButton(true);
             }
 
             public void onExitClick(int position, boolean playing) {
-                exitFullscreen();
+                onFullscreenButton(false);
             }
         });
 
@@ -250,10 +278,35 @@ public class VideoActivity extends DrawerActivity {
             }
         });
 
+        lastOrientation = getResources().getConfiguration().orientation;
+        if (savedInstanceState != null) selectedTab = savedInstanceState.getInt(STATE_TAB, TAB_INFO);
         buildContentLayout();
         updateCommentInput();
+        restorePlayer(savedInstanceState);
+        if (lastOrientation == Configuration.ORIENTATION_LANDSCAPE) followOrientation(lastOrientation);
         loadVideo();
         loadRelated();
+    }
+
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt(STATE_TAB, selectedTab);
+        if (!playerStarted || player == null) return;
+        state.putString(STATE_URL, playerUrl);
+        state.putString(STATE_TITLE, playerTitle);
+        state.putInt(STATE_POS, player.getPosition());
+        state.putBoolean(STATE_PLAYING, player.wantsToPlay());
+        state.putBoolean(STATE_FULLSCREEN, fullscreenActive);
+    }
+
+    /** Continues the video when Android had to create this screen again. */
+    private void restorePlayer(Bundle state) {
+        String url = state != null ? state.getString(STATE_URL) : null;
+        if (url == null || url.length() == 0) return;
+        String savedTitle = state.getString(STATE_TITLE);
+        openPlayer(url, savedTitle != null ? savedTitle : "",
+                state.getInt(STATE_POS, 0), state.getBoolean(STATE_PLAYING, true));
+        if (state.getBoolean(STATE_FULLSCREEN, false)) onFullscreenButton(true);
     }
 
     private void buildContentLayout() {
@@ -481,6 +534,8 @@ public class VideoActivity extends DrawerActivity {
     }
 
     private boolean isTablet() {
+        // Does not change when the screen turns, unlike the size without the system bar.
+        if (Build.VERSION.SDK_INT >= 13) return NewerApi.smallestWidthDp(this) >= 600;
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int min = Math.min(dm.widthPixels, dm.heightPixels);
         float density = dm.density > 0 ? dm.density : 1f;
@@ -503,45 +558,116 @@ public class VideoActivity extends DrawerActivity {
         pane.addView(v);
     }
 
-    private void enterFullscreen() {
-        if (fullscreenActive) return;
-        fullscreenActive = true;
-        try {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        } catch (Throwable ignored) {
-        }
+    /**
+     * The full screen button and the Back key. A phone is also turned to match, and
+     * stays so until it is held that way. A tablet keeps its orientation.
+     */
+    private void onFullscreenButton(boolean full) {
         if (!isTablet()) {
-            try {
-                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-            } catch (Throwable ignored) {
+            holdOrientation(full ? Configuration.ORIENTATION_LANDSCAPE
+                    : Configuration.ORIENTATION_PORTRAIT);
+            if (!full && !isMultiWindow() && lastOrientation == Configuration.ORIENTATION_LANDSCAPE) {
+                // The page is never shown sideways on a phone. followOrientation() shows
+                // it once the screen has turned, or this does if it cannot turn.
+                tiltHandler.removeCallbacks(leaveFullscreen);
+                tiltHandler.postDelayed(leaveFullscreen, 1500);
+                return;
             }
+        }
+        setFullscreen(full);
+    }
+
+    /**
+     * On phones full screen follows the orientation, also before the video is started.
+     * Tablets only use the button.
+     */
+    private void followOrientation(int orientation) {
+        if (isTablet() || isMultiWindow()) return;
+        if (orientation == Configuration.ORIENTATION_LANDSCAPE) setFullscreen(true);
+        else if (orientation == Configuration.ORIENTATION_PORTRAIT) setFullscreen(false);
+    }
+
+    private void setFullscreen(boolean full) {
+        tiltHandler.removeCallbacks(leaveFullscreen);
+        if (fullscreenActive == full) return;
+        fullscreenActive = full;
+        if (full) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            hideKeyboard();
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         }
         buildContentLayout();
         if (player != null) {
-            player.setMode(PlayerController.MODE_FULLSCREEN);
-            player.showControls();
+            player.setMode(full ? PlayerController.MODE_FULLSCREEN : PlayerController.MODE_INLINE);
+            if (full) player.showControls();
             player.refreshAspect();
         }
     }
 
-    private void exitFullscreen() {
-        if (!fullscreenActive) return;
-        fullscreenActive = false;
-        try {
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        } catch (Throwable ignored) {
+    private void hideKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(drawerHost.getWindowToken(), 0);
+    }
+
+    private void holdOrientation(int orientation) {
+        heldOrientation = orientation;
+        tiltMatches = false;
+        tiltHandler.removeCallbacks(releaseOrientation);
+        int request = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            // Android 2.3 and later can show either landscape side.
+            request = Build.VERSION.SDK_INT >= 9 ? 6 /* SENSOR_LANDSCAPE */
+                    : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
         }
-        if (!isTablet()) {
-            try {
-                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
-            } catch (Throwable ignored) {
-            }
+        setRequestedOrientation(request);
+        watchTilt(true);
+    }
+
+    /** Lets the screen turn by itself again. */
+    private void freeOrientation() {
+        heldOrientation = Configuration.ORIENTATION_UNDEFINED;
+        watchTilt(false);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    }
+
+    private void watchTilt(boolean on) {
+        if (!on || heldOrientation == Configuration.ORIENTATION_UNDEFINED) {
+            tiltHandler.removeCallbacks(releaseOrientation);
+            tiltMatches = false;
+            if (tiltListener != null) tiltListener.disable();
+            return;
         }
-        buildContentLayout();
-        if (player != null) {
-            player.setMode(PlayerController.MODE_INLINE);
-            player.refreshAspect();
+        if (tiltListener == null) {
+            tiltListener = new OrientationEventListener(this) {
+                public void onOrientationChanged(int degrees) {
+                    onTilt(degrees);
+                }
+            };
         }
+        tiltListener.enable();
+    }
+
+    private void onTilt(int degrees) {
+        if (degrees == OrientationEventListener.ORIENTATION_UNKNOWN) return;
+        int side = degrees % 180;
+        boolean matches = heldOrientation == Configuration.ORIENTATION_LANDSCAPE
+                ? side >= 65 && side <= 115
+                : side <= 25 || side >= 155;
+        if (matches == tiltMatches) return;
+        tiltMatches = matches;
+        // Wait a moment, so the system has noticed the new position too.
+        tiltHandler.removeCallbacks(releaseOrientation);
+        if (matches) tiltHandler.postDelayed(releaseOrientation, 800);
+    }
+
+    private boolean autoRotateOn() {
+        return Settings.System.getInt(getContentResolver(),
+                Settings.System.ACCELEROMETER_ROTATION, 0) == 1;
+    }
+
+    private boolean isMultiWindow() {
+        return Build.VERSION.SDK_INT >= 24 && NewerApi.isMultiWindow(this);
     }
 
     private TextView makeFooter() {
@@ -571,6 +697,7 @@ public class VideoActivity extends DrawerActivity {
             updateSubButton();
             loadSubStatus();
         }
+        watchTilt(true);
         if (playerStarted && player != null) {
             player.onHostResume();
         }
@@ -578,6 +705,7 @@ public class VideoActivity extends DrawerActivity {
 
     protected void onPause() {
         super.onPause();
+        watchTilt(false);
         if (playerStarted && player != null) {
             player.onHostPause();
         }
@@ -591,13 +719,16 @@ public class VideoActivity extends DrawerActivity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         if (player == null) return;
+        boolean turned = newConfig.orientation != lastOrientation;
+        lastOrientation = newConfig.orientation;
+        if (turned) followOrientation(newConfig.orientation);
         buildContentLayout();
         player.refreshAspect();
     }
 
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_BACK && fullscreenActive) {
-            exitFullscreen();
+            onFullscreenButton(false);
             return true;
         }
         return super.onKeyDown(keyCode, event);
@@ -634,12 +765,18 @@ public class VideoActivity extends DrawerActivity {
             Toast.makeText(this, "No video address.", Toast.LENGTH_SHORT).show();
             return;
         }
+        openPlayer(url, title, 0, true);
+    }
+
+    private void openPlayer(String url, String title, int position, boolean play) {
         playerStarted = true;
+        playerUrl = url;
+        playerTitle = title;
         thumbnail.setVisibility(View.GONE);
         playOverlay.setVisibility(View.GONE);
         playerRoot.setVisibility(View.VISIBLE);
         player.setTitle(title);
-        player.setSource(url, 0, true);
+        player.setSource(url, position, play);
     }
 
     private void showMoreMenu() {
@@ -1364,6 +1501,17 @@ public class VideoActivity extends DrawerActivity {
                 }
             });
             return row;
+        }
+    }
+
+    /** Kept in its own class, so old Android versions never load the newer members. */
+    private static class NewerApi {
+        static int smallestWidthDp(Activity a) {
+            return a.getResources().getConfiguration().smallestScreenWidthDp;
+        }
+
+        static boolean isMultiWindow(Activity a) {
+            return a.isInMultiWindowMode();
         }
     }
 }

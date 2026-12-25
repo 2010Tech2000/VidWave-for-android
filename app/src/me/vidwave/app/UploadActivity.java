@@ -165,8 +165,10 @@ public class UploadActivity extends DrawerActivity {
         if (Prefs.signedIn(this)) {
             String user = Prefs.username(this);
             accountText.setText("Signed in as " + (user != null ? user : "your account") + ".");
+            accountText.setVisibility(View.VISIBLE);
         } else {
-            accountText.setText("Not signed in. Tap Upload to sign in first.");
+            // The log-in notice already says it.
+            accountText.setVisibility(View.GONE);
         }
     }
 

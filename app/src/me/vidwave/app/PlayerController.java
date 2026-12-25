@@ -6,7 +6,10 @@ import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Handler;
+import android.os.SystemClock;
+import android.util.Log;
 import android.view.Gravity;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.animation.AlphaAnimation;
@@ -32,10 +35,21 @@ import java.net.URL;
 public class PlayerController {
     public static final int MODE_INLINE = 0;
     public static final int MODE_FULLSCREEN = 1;
+    private static final String TAG = "VidWavePlayer";
     private static final int TICK = 250;
     private static final int HIDE_DELAY = 3500;
     private static final int SEEK_HOLD = 1300;
     private static final int FADE_MS = 180;
+    /** How many times playback is resumed by itself before an error is shown. */
+    private static final int MAX_RECOVER = 3;
+    /** A stream that ends this much before its end was cut off by the network. */
+    private static final int EARLY_END_MS = 5000;
+    /** Show the loading circle, then reopen the video, when it stands still this long. */
+    private static final int STALL_SHOW_MS = 1500;
+    private static final int STALL_REOPEN_MS = 15000;
+    // MediaPlayer error codes. The constants only exist since Android 4.2.
+    private static final int ERR_MALFORMED = -1007;
+    private static final int ERR_UNSUPPORTED = -1010;
 
     public interface Listener {
         void onFullscreenClick(int position, boolean playing);
@@ -64,7 +78,17 @@ public class PlayerController {
     private Listener listener;
 
     private String url;
+    private MediaPlayer media;
     private int startPos;
+    /** Last known position. The player itself forgets it when it is reopened. */
+    private int lastPos;
+    private int recoverCount;
+    private int recoverPos;
+    private boolean hostPaused;
+    private int stallPos;
+    private int stallBuffer;
+    private long stallPosSince;
+    private long stallSince;
     private boolean autoPlayOnPrepare = true;
     private boolean started;
     private boolean prepared;
@@ -90,6 +114,7 @@ public class PlayerController {
         public void run() {
             if (destroyed) return;
             updateProgress();
+            checkStall();
             if (prepared) handler.postDelayed(this, TICK);
         }
     };
@@ -97,6 +122,12 @@ public class PlayerController {
     private final Runnable hider = new Runnable() {
         public void run() {
             if (!destroyed && prepared && wantPlaying && !seeking) setControlsVisible(false);
+        }
+    };
+
+    private final Runnable reloader = new Runnable() {
+        public void run() {
+            if (!destroyed) load();
         }
     };
 
@@ -122,7 +153,7 @@ public class PlayerController {
         Button retryButton = (Button) root.findViewById(R.id.playerRetry);
 
         fullBtn.setImageResource(mode == MODE_FULLSCREEN
-                ? R.drawable.ic_minimize : R.drawable.ic_fullscreen);
+                ? R.drawable.ic_fullscreen_exit : R.drawable.ic_fullscreen);
         if (mode == MODE_INLINE) {
             top.setVisibility(View.GONE);
         }
@@ -199,8 +230,21 @@ public class PlayerController {
         });
         vv.setOnErrorListener(new MediaPlayer.OnErrorListener() {
             public boolean onError(MediaPlayer mp, int what, int extra) {
-                onVideoError();
+                onVideoError(what, extra);
                 return true;
+            }
+        });
+        // Android destroys the surface when another screen covers this one, and
+        // VideoView then closes the video and opens it again from the start.
+        vv.getHolder().addCallback(new SurfaceHolder.Callback() {
+            public void surfaceCreated(SurfaceHolder holder) {
+            }
+
+            public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+            }
+
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                onSurfaceLost();
             }
         });
         root.getViewTreeObserver().addOnGlobalLayoutListener(
@@ -215,7 +259,7 @@ public class PlayerController {
     public void setMode(int newMode) {
         mode = newMode;
         fullBtn.setImageResource(mode == MODE_FULLSCREEN
-                ? R.drawable.ic_minimize : R.drawable.ic_fullscreen);
+                ? R.drawable.ic_fullscreen_exit : R.drawable.ic_fullscreen);
         setControlsVisible(controlsVisible);
     }
 
@@ -253,9 +297,30 @@ public class PlayerController {
         if (prepared) {
             if (completed) return vv.getDuration();
             if (!wantPlaying && pausedSeek >= 0) return pausedSeek;
-            return vv.getCurrentPosition();
+            return currentPosition();
         }
         return startPos;
+    }
+
+    /** True when the video is playing or will play as soon as it has loaded. */
+    public boolean wantsToPlay() {
+        return prepared ? isPlaying() : autoPlayOnPrepare;
+    }
+
+    /** VideoView reports 0 while it is not ready, so 0 never replaces a known position. */
+    private int currentPosition() {
+        int pos = vv.getCurrentPosition();
+        if (pos > 0) lastPos = pos;
+        return lastPos;
+    }
+
+    /** VideoView has closed the video. It opens it again when the surface is back. */
+    private void onSurfaceLost() {
+        if (destroyed || !prepared) return;
+        startPos = completed ? 0 : (pausedSeek >= 0 ? pausedSeek : lastPos);
+        autoPlayOnPrepare = wantPlaying && !completed;
+        Log.i(TAG, "surface lost at " + startPos + ", play=" + autoPlayOnPrepare);
+        showLoading();
     }
 
     /** Loads a video. startAt is in milliseconds. */
@@ -266,11 +331,27 @@ public class PlayerController {
         this.url = url;
         this.startPos = startAt < 0 ? 0 : startAt;
         this.autoPlayOnPrepare = autoPlay;
+        this.recoverCount = 0;
         this.started = true;
         load();
     }
 
     private void load() {
+        handler.removeCallbacks(reloader);
+        showLoading();
+        Uri source;
+        if (localPath != null) source = Uri.fromFile(new File(localPath));
+        else source = Uri.parse(url);
+        vv.setVideoURI(source);
+        vv.requestFocus();
+    }
+
+    /** Resets the controls while the video is being opened at startPos. */
+    private void showLoading() {
+        handler.removeCallbacks(ticker);
+        lastPos = startPos;
+        stallSince = 0;
+        media = null;
         prepared = false;
         completed = false;
         seeking = false;
@@ -282,23 +363,21 @@ public class PlayerController {
         errorBox.setVisibility(View.GONE);
         center.setVisibility(View.GONE);
         seek.setEnabled(false);
-        seek.setProgress(0);
-        seek.setSecondaryProgress(0);
+        if (startPos <= 0) {
+            seek.setProgress(0);
+            seek.setSecondaryProgress(0);
+            durView.setText("0:00");
+        }
         posView.setText(formatTime(startPos));
-        durView.setText("0:00");
         playBtn.setImageResource(R.drawable.ic_play);
         barPlayBtn.setImageResource(R.drawable.ic_play);
         setControlsVisible(true);
         handler.removeCallbacks(hider);
-        Uri source;
-        if (localPath != null) source = Uri.fromFile(new File(localPath));
-        else source = Uri.parse(url);
-        vv.setVideoURI(source);
-        vv.requestFocus();
     }
 
     private void onVideoPrepared(MediaPlayer mp) {
         if (destroyed) return;
+        media = mp;
         prepared = true;
         completed = false;
         userPaused = false;
@@ -316,11 +395,18 @@ public class PlayerController {
         if (startPos > 0 && dur > 0 && startPos < dur) {
             pendingSeek = startPos;
             seekHoldUntil = System.currentTimeMillis() + SEEK_HOLD;
-            vv.seekTo(startPos);
+            seekPlayer(startPos);
+            if (!wantPlaying) pausedSeek = startPos;
+            lastPos = startPos;
             posView.setText(formatTime(startPos));
+            seek.setProgress((int) ((long) startPos * 1000 / dur));
+        } else {
+            lastPos = 0;
         }
         startPos = 0;
-        if (wantPlaying) vv.start();
+        // While the screen is in the background, onHostResume() starts it later.
+        if (hostPaused) wasPlaying = wantPlaying;
+        else if (wantPlaying) vv.start();
         updatePlayIcon();
         setControlsVisible(true);
         startTicker();
@@ -328,6 +414,14 @@ public class PlayerController {
     }
 
     private void onVideoCompleted() {
+        int total = prepared ? vv.getDuration() : 0;
+        // Old Android versions report a dropped connection as the end of the video.
+        // If it ends at the same place again, the file really is that short.
+        if (total > 0 && lastPos < total - EARLY_END_MS
+                && (recoverCount == 0 || lastPos > recoverPos + 1000)
+                && recover("ended early at " + lastPos + " of " + total)) {
+            return;
+        }
         completed = true;
         userPaused = false;
         wantPlaying = false;
@@ -346,14 +440,63 @@ public class PlayerController {
         setControlsVisible(true);
     }
 
-    private void onVideoError() {
-        int pos = startPos;
+    /** Opens the video again where it stopped. Returns false when it has tried enough. */
+    private boolean recover(String reason) {
+        if (recoverCount >= MAX_RECOVER) return false;
+        recoverCount++;
         if (prepared) {
-            try {
-                pos = vv.getCurrentPosition();
-            } catch (Throwable ignored) {
-            }
+            startPos = pausedSeek >= 0 ? pausedSeek : lastPos;
+            autoPlayOnPrepare = wantPlaying;
         }
+        recoverPos = startPos;
+        Log.w(TAG, reason + ", try " + recoverCount + " from " + startPos);
+        showLoading();
+        handler.removeCallbacks(reloader);
+        handler.postDelayed(reloader, 1000L * recoverCount);
+        return true;
+    }
+
+    /** Without a network the player can wait forever and never report an error. */
+    private void checkStall() {
+        if (!prepared) return;
+        if (!wantPlaying || completed || hostPaused || seeking) {
+            stallSince = 0;
+            buffer.setVisibility(View.GONE);
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        int pos = vv.getCurrentPosition();
+        int loaded = vv.getBufferPercentage();
+        if (stallSince == 0 || pos != stallPos) {
+            stallPos = pos;
+            stallPosSince = now;
+            stallBuffer = loaded;
+            stallSince = now;
+            buffer.setVisibility(View.GONE);
+            return;
+        }
+        if (now - stallPosSince > STALL_SHOW_MS) buffer.setVisibility(View.VISIBLE);
+        if (loaded != stallBuffer) {
+            // Slow, but the video is still loading.
+            stallBuffer = loaded;
+            stallSince = now;
+        }
+        if (now - stallSince < STALL_REOPEN_MS) return;
+        stallSince = 0;
+        int total = vv.getDuration();
+        if (total > 0 && pos >= total - 1500) {
+            onVideoCompleted();
+        } else if (!recover("no progress")) {
+            vv.stopPlayback();
+            showPlaybackError("The video stopped loading.\nCheck your connection and try again.");
+        }
+    }
+
+    private void onVideoError(int what, int extra) {
+        if (destroyed) return;
+        Log.w(TAG, "error " + what + ", " + extra + " at " + (prepared ? lastPos : startPos)
+                + ", Android " + Build.VERSION.SDK_INT + ", " + url);
+        int pos = prepared ? lastPos : startPos;
         // Old Android versions often fail on HTTP streams. Download the file
         // and try it from the cache once before showing an error.
         if (!localTried && Build.VERSION.SDK_INT <= 10
@@ -362,10 +505,19 @@ public class PlayerController {
             downloadAndPlay(pos);
             return;
         }
-        showPlaybackError();
+        boolean badFile = extra == ERR_UNSUPPORTED || extra == ERR_MALFORMED;
+        if (!badFile && recover("playback failed")) return;
+        showPlaybackError(badFile
+                ? "This device cannot play this video."
+                : "Cannot play this video.\nCheck your connection and try again.\n"
+                        + "If no video plays, restart your device. (" + what + ", " + extra + ")");
     }
 
-    private void showPlaybackError() {
+    private void showPlaybackError(String message) {
+        // Retry continues from the place where the video stopped.
+        if (prepared) {
+            startPos = pausedSeek >= 0 ? pausedSeek : lastPos;
+        }
         prepared = false;
         wantPlaying = false;
         pausedSeek = -1;
@@ -374,7 +526,7 @@ public class PlayerController {
         center.setVisibility(View.GONE);
         handler.removeCallbacks(hider);
         handler.removeCallbacks(ticker);
-        errorText.setText("Cannot play this video.\nCheck your connection and try again.");
+        errorText.setText(message);
         errorBox.setVisibility(View.VISIBLE);
         setControlsVisible(true);
     }
@@ -408,7 +560,8 @@ public class PlayerController {
                     return;
                 }
                 if (path == null) {
-                    showPlaybackError();
+                    startPos = pos < 0 ? 0 : pos;
+                    showPlaybackError("Cannot play this video.\nCheck your connection and try again.");
                     return;
                 }
                 localPath = path;
@@ -482,8 +635,8 @@ public class PlayerController {
 
     private void retry() {
         errorBox.setVisibility(View.GONE);
-        startPos = 0;
         autoPlayOnPrepare = true;
+        recoverCount = 0;
         load();
     }
 
@@ -571,6 +724,7 @@ public class PlayerController {
             completed = false;
             pausedSeek = -1;
             pendingSeek = -1;
+            lastPos = 0;
             vv.seekTo(0);
             vv.start();
             userPaused = false;
@@ -612,17 +766,34 @@ public class PlayerController {
         if (target < 0) target = 0;
         if (dur > 0 && target > dur) target = dur;
         completed = false;
+        lastPos = target;
         pendingSeek = target;
         seekHoldUntil = System.currentTimeMillis() + SEEK_HOLD;
         if (wantPlaying) {
             // Seeking right after pausing works on all old Android versions.
             vv.pause();
-            vv.seekTo(target);
+            seekPlayer(target);
             vv.start();
         } else {
-            vv.seekTo(target);
+            seekPlayer(target);
             pausedSeek = target;
         }
+    }
+
+    /**
+     * Before Android 8 a seek can only land on a key frame. Those can be 10 seconds
+     * apart, so there the video may continue a few seconds away from the position.
+     */
+    private void seekPlayer(int pos) {
+        if (Build.VERSION.SDK_INT >= 26 && media != null) {
+            try {
+                ExactSeek.seek(media, pos);
+                return;
+            } catch (IllegalStateException e) {
+                Log.w(TAG, "exact seek failed", e);
+            }
+        }
+        vv.seekTo(pos);
     }
 
     private void updatePlayIcon() {
@@ -659,7 +830,9 @@ public class PlayerController {
         } else {
             pendingSeek = -1;
             if (completed) return;
-            cur = vv.getCurrentPosition();
+            cur = wantPlaying || pausedSeek < 0 ? currentPosition() : pausedSeek;
+            // It plays well again, so a later drop gets all its tries.
+            if (recoverCount > 0 && cur > recoverPos + 10000) recoverCount = 0;
         }
         if (dur > 0) {
             long p = (long) cur * 1000 / dur;
@@ -700,11 +873,16 @@ public class PlayerController {
     public void onHostPause() {
         handler.removeCallbacks(ticker);
         handler.removeCallbacks(hider);
+        hostPaused = true;
         wasPlaying = prepared && wantPlaying;
-        if (prepared) vv.pause();
+        if (prepared) {
+            if (pendingSeek < 0 && pausedSeek < 0 && !completed) currentPosition();
+            vv.pause();
+        }
     }
 
     public void onHostResume() {
+        hostPaused = false;
         if (prepared && wasPlaying && !userPaused && !completed) {
             vv.start();
             wantPlaying = true;
@@ -764,6 +942,7 @@ public class PlayerController {
 
     public void release() {
         destroyed = true;
+        handler.removeCallbacks(reloader);
         handler.removeCallbacks(ticker);
         handler.removeCallbacks(hider);
         if (started) {
@@ -774,6 +953,13 @@ public class PlayerController {
             }
         }
         deleteLocalFile();
+    }
+
+    /** Kept in its own class, so old Android versions never load the newer method. */
+    private static class ExactSeek {
+        static void seek(MediaPlayer mp, int pos) {
+            mp.seekTo(pos, MediaPlayer.SEEK_CLOSEST);
+        }
     }
 
     private static String formatTime(long ms) {
