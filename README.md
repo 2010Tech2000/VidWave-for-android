@@ -5,15 +5,15 @@
 
 ### A VidWave client for android 2 and later using the public API. Tested and working on all android devices and also works on android 13+ devices!
 ㅤ
-Tutorial how to quickly install is [on VidWave](https://vidwave.me/watch?v=2A_sujSUz3J)
+Tutorial how to quickly install is [on VidWave](https://vidwave.me/watch?v=ORdtqJoP8Xs#t=72)
 
 
 ## Features:
 - Uploading videos straight from device
 - Managing playlists and favorites
 - Commenting and rating videos
-- viw your subscriptions
-- obviously watching videos, video feeds, viewing channels
+- View your subscriptions
+- Obviously watching videos, video feeds, viewing channels
 
 The apps features depend on whats possible with the API, some cannot be implemented. But everything on the client side is possible!
 
