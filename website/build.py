@@ -267,6 +267,16 @@ def page(title, content, root_path, active):
                     </div>
 
                     <div class="sidebar-card">
+                        <div class="sidebar-card-title">Links</div>
+                        <div class="sidebar-card-body">
+                            <ul>
+                                <li><a href="https://2010Tech.page.gd"">2010Tech's website</a></li>
+                                <li><a href="https://2010tech2000.github.io/2010sssTV/"">2010sssTV</a></li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="sidebar-card">
                         <div class="sidebar-card-title">Appearance</div>
                         <div class="sidebar-card-body">
                             <button type="button" class="btn" id="theme-toggle"

@@ -18,3 +18,8 @@ Tutorial how to quickly install is [on VidWave](https://vidwave.me/watch?v=ORdtq
 The apps features depend on whats possible with the API, some cannot be implemented. But everything on the client side is possible!
 
 <img width="49%" height="auto" src="https://github.com/user-attachments/assets/bc410a45-e76f-417f-b08b-0f5d5f5cca3e"/> <img width="49%" height="auto" src="https://github.com/user-attachments/assets/c03611c8-b6b2-439c-885f-ef2152d29ddb" />
+
+## License
+
+The original code in this project is licensed under the Apache License 2.0. See [LICENSE](LICENSE).
+
